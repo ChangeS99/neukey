@@ -1,0 +1,50 @@
+import ky from "ky";
+import { useSessionStore } from "../stores/session";
+import { authApi, toSession } from "./auth";
+
+/** Public auth endpoints: never carry the access token and never trigger a refresh. */
+const PUBLIC_AUTH_PATHS = new Set(["/api/auth/login", "/api/auth/register", "/api/auth/refresh", "/api/auth/logout"]);
+const isAuthPath = (url: string) => PUBLIC_AUTH_PATHS.has(new URL(url, location.origin).pathname);
+
+let refreshing: Promise<boolean> | null = null;
+
+/** Trades the refresh token for a new pair. One call at a time, shared by concurrent 401s. */
+export function refreshSession(): Promise<boolean> {
+  refreshing ??= (async () => {
+    const current = useSessionStore.getState().session;
+    if (!current) return false;
+    try {
+      const next = await authApi.refresh(current.refreshToken);
+      useSessionStore.getState().setSession(toSession(next));
+      return true;
+    } catch {
+      useSessionStore.getState().setSession(null);
+      return false;
+    } finally {
+      refreshing = null;
+    }
+  })();
+  return refreshing;
+}
+
+/** Shared HTTP client: adds the access token and refreshes it once when the server answers 401. */
+export const api = ky.create({
+  prefix: "/api",
+  timeout: 15_000,
+  retry: { limit: 2 },
+  hooks: {
+    beforeRequest: [
+      ({ request }) => {
+        const token = useSessionStore.getState().session?.accessToken;
+        if (token && !isAuthPath(request.url)) request.headers.set("Authorization", `Bearer ${token}`);
+      },
+    ],
+    afterResponse: [
+      async ({ request, response }) => {
+        if (response.status !== 401 || isAuthPath(request.url) || request.headers.has("x-retried")) return;
+        if (!(await refreshSession())) return;
+        return api(request, { headers: { "x-retried": "1" } });
+      },
+    ],
+  },
+});

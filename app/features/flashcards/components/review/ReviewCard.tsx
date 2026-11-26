@@ -1,0 +1,343 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import type { CardResponse, GradeResult, QueueItem, Rating, ReviewResult, Segment } from "@/lib/api/flashcards";
+import { cn } from "@/lib/utils";
+import { useCheckAnswer, useReviewCard } from "../../hooks/use-flashcards";
+import { formatInterval } from "../../utility/interval";
+import { FlashcardRichText } from "../FlashcardRichText";
+
+const RATINGS: { rating: Rating; label: string }[] = [
+  { rating: 1, label: "Again" },
+  { rating: 2, label: "Hard" },
+  { rating: 3, label: "Good" },
+  { rating: 4, label: "Easy" },
+];
+
+const MAX_DURATION_MS = 3_600_000;
+
+type NextDueKey = keyof QueueItem["nextDue"];
+
+type Props = {
+  item: QueueItem;
+  /** Called with the saved review once the server accepts it. */
+  onAnswered: (item: QueueItem, result: ReviewResult) => void;
+};
+
+/** One card: reveal mode (show, then rate 1 to 4), type mode (type, check, continue), or choice mode (pick, continue). */
+export function ReviewCard({ item, onAnswered }: Props) {
+  const { render } = item;
+  const isType = render.mode === "type";
+  const isChoice = render.mode === "choice";
+  const startedAt = useRef(Date.now());
+  const [phase, setPhase] = useState<"question" | "shown" | "checked">("question");
+  const [answers, setAnswers] = useState<string[]>(() => Array.from({ length: render.blanks }, () => ""));
+  const [selectedChoice, setSelectedChoice] = useState<number | null>(null);
+  const [grade, setGrade] = useState<GradeResult | null>(null);
+  const check = useCheckAnswer();
+  const review = useReviewCard();
+  const busy = check.isPending || review.isPending;
+
+  const submit = async (response: CardResponse, easy = false) => {
+    if (busy) return;
+    try {
+      const result = await review.mutateAsync({
+        cardId: item.cardId,
+        input: {
+          response,
+          durationMs: Math.min(MAX_DURATION_MS, Math.max(0, Date.now() - startedAt.current)),
+          ...(easy ? { easy: true } : {}),
+        },
+      });
+      onAnswered(item, result);
+    } catch {
+      /* the hook shows the error toast; the learner can try again */
+    }
+  };
+
+  const onCheck = async (e?: FormEvent) => {
+    e?.preventDefault();
+    if (busy) return;
+    try {
+      const result = await check.mutateAsync({ cardId: item.cardId, answers });
+      setGrade(result);
+      setPhase("checked");
+    } catch {
+      /* toast shown by the hook */
+    }
+  };
+
+  const onPickChoice = async (index: number) => {
+    if (busy || phase !== "question") return;
+    const nextAnswers = [String(index)];
+    setSelectedChoice(index);
+    setAnswers(nextAnswers);
+    try {
+      const result = await check.mutateAsync({ cardId: item.cardId, answers: nextAnswers });
+      setGrade(result);
+      setPhase("checked");
+    } catch {
+      setSelectedChoice(null);
+      /* toast shown by the hook */
+    }
+  };
+
+  // Keyboard: Space reveals, 1 to 4 rate (or 1..6 pick choice), Enter continues after a check. Inputs keep their own keys.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || busy) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      const onControl = !!target?.closest("button, a");
+      if (isChoice && phase === "question" && /^[1-6]$/.test(e.key)) {
+        const idx = Number(e.key) - 1;
+        if (render.choices && idx < render.choices.length) {
+          e.preventDefault();
+          void onPickChoice(idx);
+        }
+        return;
+      }
+      if (!isType && !isChoice && phase === "question" && e.key === " ") {
+        if (onControl) return; // Let the focused control handle Space natively.
+        e.preventDefault();
+        setPhase("shown");
+        return;
+      }
+      if (!isType && !isChoice && phase === "shown" && /^[1-4]$/.test(e.key)) {
+        e.preventDefault();
+        void submit({ kind: "reveal", rating: Number(e.key) as Rating });
+        return;
+      }
+      if ((isType || isChoice) && phase === "checked" && e.key === "Enter" && !onControl) {
+        e.preventDefault();
+        void submit({ kind: "type", answers });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // submit reads the latest answers and busy state through the closure on each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isType, isChoice, phase, busy, answers, render.choices]);
+
+  const shownAnswer = phase === "shown" || phase === "checked";
+  const liveText =
+    phase === "checked" && grade
+      ? grade.grade === "correct"
+        ? "Correct."
+        : grade.grade === "almost"
+          ? "Almost. Check the spelling of the highlighted answers."
+          : "Not quite. Review the expected answers."
+      : "";
+
+  return (
+    <article aria-label="Flashcard" className="flex flex-col gap-6 rounded-xl border bg-card p-5 sm:p-8">
+      <p className="text-xs text-muted-foreground">{item.kpTitle}</p>
+
+      {isType ? (
+        <form onSubmit={onCheck} className="flex flex-col gap-6" aria-describedby={`${item.cardId}-help`}>
+          <QuestionText segments={render.question} inputs={{ answers, setAnswers, disabled: phase === "checked" }} />
+          {phase === "question" && (
+            <div className="flex justify-end">
+              <Button type="submit" disabled={busy} className="min-h-11 px-5">
+                {check.isPending ? "Checking…" : "Check"}
+              </Button>
+            </div>
+          )}
+          <p id={`${item.cardId}-help`} className="sr-only">
+            Type your answer in each box, then press Enter to check.
+          </p>
+        </form>
+      ) : isChoice ? (
+        <div className="flex flex-col gap-5">
+          <QuestionText segments={render.question} />
+          <div className="flex flex-col gap-2" role="group" aria-label="Choices">
+            {(render.choices ?? []).map((choice, idx) => {
+              const picked = selectedChoice === idx;
+              const isCorrect = render.answerIndex === idx;
+              const checked = phase === "checked";
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  disabled={busy || checked}
+                  onClick={() => void onPickChoice(idx)}
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg border px-4 py-3 text-left text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default",
+                    !checked && "hover:bg-accent",
+                    checked && isCorrect && "border-emerald-500 bg-emerald-500/15 font-medium text-emerald-700 dark:text-emerald-300",
+                    checked && picked && !isCorrect && "border-destructive bg-destructive/15 text-destructive",
+                    checked && !picked && !isCorrect && "opacity-60",
+                  )}
+                >
+                  <kbd className="inline-flex size-6 shrink-0 items-center justify-center rounded border bg-background text-xs font-medium text-muted-foreground">
+                    {idx + 1}
+                  </kbd>
+                  <FlashcardRichText text={choice} className="min-w-0 flex-1" />
+                </button>
+              );
+            })}
+          </div>
+          {phase === "checked" && render.extra && (
+            <p className="text-sm text-muted-foreground whitespace-pre-wrap">{render.extra}</p>
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-6">
+          <QuestionText segments={render.question} />
+        </div>
+      )}
+
+      {isType && phase === "checked" && grade && <TypeResults grade={grade} />}
+
+      {!isChoice && shownAnswer && (
+        <div className="flex flex-col gap-3 border-t pt-5">
+          <div className="text-lg leading-relaxed break-words">
+            <SegmentsView segments={render.answer} />
+          </div>
+          {render.extra && <p className="text-sm text-muted-foreground whitespace-pre-wrap">{render.extra}</p>}
+        </div>
+      )}
+
+      <p role="status" aria-live="polite" className="sr-only">
+        {liveText}
+      </p>
+
+      {!isType && !isChoice && phase === "question" && (
+        <div className="flex justify-center">
+          <Button onClick={() => setPhase("shown")} disabled={busy} className="min-h-11 px-6" aria-keyshortcuts="Space">
+            Show answer <kbd className="ml-2 hidden rounded border border-primary-foreground/40 px-1 text-xs sm:inline">Space</kbd>
+          </Button>
+        </div>
+      )}
+
+      {!isType && !isChoice && phase === "shown" && (
+        <RatingButtons item={item} disabled={busy} onRate={(rating) => void submit({ kind: "reveal", rating })} />
+      )}
+
+      {(isType || isChoice) && phase === "checked" && (
+        <div className="flex flex-wrap justify-end gap-2">
+          {grade?.grade === "correct" && (
+            <Button variant="outline" onClick={() => void submit({ kind: "type", answers }, true)} disabled={busy} className="min-h-11">
+              Easy
+            </Button>
+          )}
+          <Button onClick={() => void submit({ kind: "type", answers })} disabled={busy} className="min-h-11 px-6" aria-keyshortcuts="Enter">
+            {review.isPending ? "Saving…" : "Continue"} <kbd className="ml-2 hidden rounded border border-primary-foreground/40 px-1 text-xs sm:inline">Enter</kbd>
+          </Button>
+        </div>
+      )}
+    </article>
+  );
+}
+
+/** Question text with inline inputs for type mode, or dashed boxes for reveal mode. */
+function QuestionText({
+  segments,
+  inputs,
+}: {
+  segments: Segment[];
+  inputs?: { answers: string[]; setAnswers: (a: string[]) => void; disabled: boolean };
+}) {
+  if (segments.every((s) => s.kind !== "blank")) {
+    const combined = segments.map((s) => (s.kind === "text" || s.kind === "mark" ? s.text : "")).join("");
+    return <FlashcardRichText text={combined} className="text-lg leading-relaxed" />;
+  }
+  const nodes: ReactNode[] = [];
+  let blank = 0;
+  segments.forEach((s, i) => {
+    if (s.kind === "text") nodes.push(<span key={i}>{s.text}</span>);
+    else if (s.kind === "mark") nodes.push(<span key={i}>{s.text}</span>);
+    else if (inputs) {
+      const n = blank++;
+      const hint = s.hint;
+      nodes.push(
+        <input
+          key={i}
+          value={inputs.answers[n] ?? ""}
+          disabled={inputs.disabled}
+          onChange={(e) => inputs.setAnswers(inputs.answers.map((a, j) => (j === n ? e.target.value : a)))}
+          aria-label={`Answer ${n + 1}${hint ? `, hint: ${hint}` : ""}`}
+          placeholder={hint ?? "Type here"}
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          autoFocus={n === 0}
+          className="mx-1 inline-block min-w-[6rem] rounded-md border border-input bg-background px-2 py-1 align-baseline outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-80"
+        />,
+      );
+    } else {
+      nodes.push(
+        <span key={i} aria-label="Hidden answer" className="mx-0.5 rounded border border-dashed px-2 text-muted-foreground">
+          {s.hint ? `[${s.hint}]` : "[…]"}
+        </span>,
+      );
+    }
+  });
+  return <p className="text-lg leading-relaxed break-words whitespace-pre-wrap">{nodes}</p>;
+}
+
+function SegmentsView({ segments }: { segments: Segment[] }) {
+  if (segments.every((s) => s.kind !== "blank")) {
+    const combined = segments.map((s) => (s.kind === "text" || s.kind === "mark" ? s.text : "")).join("");
+    return <FlashcardRichText text={combined} />;
+  }
+  return (
+    <>
+      {segments.map((s, i) =>
+        s.kind === "mark" ? (
+          <mark key={i} className="rounded bg-amber-200/80 px-0.5 font-medium text-foreground dark:bg-amber-500/35">
+            {s.text}
+          </mark>
+        ) : (
+          <span key={i}>{s.kind === "blank" ? "[…]" : s.text}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+const GRADE_LABEL = { correct: "Correct", almost: "Almost", wrong: "Incorrect" } as const;
+
+/** Per-blank result, with the expected answer, so the learner sees what was wrong. */
+function TypeResults({ grade }: { grade: GradeResult }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-lg bg-muted/50 p-3 text-sm">
+      {grade.blanks.map((b, i) => (
+        <div key={i} className="flex flex-wrap items-baseline gap-x-2">
+          <span className="font-medium">{GRADE_LABEL[b.result]}</span>
+          <span className="text-muted-foreground">
+            You wrote {b.given ? <q className="text-foreground">{b.given}</q> : "nothing"}
+          </span>
+          {b.result !== "correct" && (
+            <span className="text-muted-foreground">
+              Expected <q className="text-foreground">{b.expected}</q>
+            </span>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function RatingButtons({ item, disabled, onRate }: { item: QueueItem; disabled: boolean; onRate: (r: Rating) => void }) {
+  const now = Date.now();
+  return (
+    <div role="group" aria-label="Rate how well you knew it" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {RATINGS.map(({ rating, label }) => (
+        <Button
+          key={rating}
+          variant={rating === 1 ? "outline" : rating === 3 ? "default" : "secondary"}
+          disabled={disabled}
+          onClick={() => onRate(rating)}
+          aria-label={`${label}, next review in ${formatInterval(item.nextDue[String(rating) as NextDueKey], now)}, key ${rating}`}
+          className={cn("h-auto min-h-14 flex-col gap-0.5 py-2")}
+        >
+          <span className="font-medium">{label}</span>
+          <span className="text-xs opacity-80">
+            {formatInterval(item.nextDue[String(rating) as NextDueKey], now)} <span className="hidden sm:inline">· {rating}</span>
+          </span>
+        </Button>
+      ))}
+    </div>
+  );
+}

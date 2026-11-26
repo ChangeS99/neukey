@@ -1,0 +1,97 @@
+# Neukey
+
+An open-source, self-hostable study workspace combining an interactive **knowledge map**, **rich-text notes**, an **AI Socratic tutor**, and **FSRS-scheduled flashcards**.
+
+## Features
+
+- **Knowledge Map**: Organize subjects into hierarchical key points with an interactive graph view and AI-assisted topic breakdown.
+- **Rich-Text Notes**: Tiptap editor with code highlighting, KaTeX math (`$...$` / `$$...$$`), task lists, images, and links.
+- **AI Tutor (Teach)**: Bloom's taxonomy-guided tutoring sessions with streaming replies, quoted follow-ups, web search grounding, and session checkpoints.
+- **Spaced-Repetition Flashcards (FSRS)**:
+  - Card types: Basic, Basic & Reversed, Reversed only, Optional reverse, Type-in, Cloze (`{{c1::...}}`), and Multiple choice.
+  - Rich-text cards with formatting, code blocks, links, images, and KaTeX math.
+  - AI flashcard generation from notes, teaching records, and sub-points, plus fact-checking.
+  - Subject-level review queue, forecast, and retention stats.
+- **Auth & Sessions**: JWT + rotating refresh-token families, active device tracking with per-device sign-out, light/dark mode, and optional `ALLOW_SIGNUPS=false` for private self-hosting.
+
+## Tech Stack
+
+- **Frontend (`app/`)**: Vike, React 19, TypeScript, Tailwind CSS v4, TanStack Query, Zustand, Tiptap
+- **Backend (`backend/`)**: Bun, Hono, Awilix, Drizzle ORM, PostgreSQL, `ts-fsrs`
+
+## Quickstart (Docker Compose)
+
+The fastest way to self-host Neukey (PostgreSQL + Backend + Frontend) is with Docker Compose:
+
+```bash
+cp .env.example .env
+# Edit .env and set strong random values for JWT_SECRET and AI_KEY_SECRET:
+#   openssl rand -base64 48
+docker compose up -d --build
+```
+
+Open `http://localhost:3000` and create your account. The **first user to sign up** becomes the workspace admin and can configure AI providers and web search in **Settings**. Once your account is created, you can set `ALLOW_SIGNUPS=false` in `.env` and run `docker compose up -d` to close registrations.
+
+## Quickstart (Local Development)
+
+### Prerequisites
+
+- [Bun](https://bun.sh/) (`>= 1.3`)
+- [Docker](https://www.docker.com/) (for PostgreSQL) or a running PostgreSQL instance
+
+### 1. Start PostgreSQL
+
+```bash
+cd backend
+docker compose up -d
+```
+
+### 2. Configure & run the backend
+
+```bash
+cd backend
+cp .env.example .env
+# Edit .env and set strong random values for JWT_SECRET and AI_KEY_SECRET:
+#   openssl rand -base64 48
+bun install
+bun run db:migrate
+bun run dev
+```
+
+The API server runs at `http://localhost:4000` (health check: `GET /health`).
+
+### 3. Configure & run the frontend
+
+```bash
+cd app
+bun install
+bun run dev
+```
+
+Open `http://localhost:3000` and create your account. The **first user to sign up** becomes the workspace admin and can configure AI providers and web search in **Settings**.
+
+## Environment Variables (`backend/.env`)
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `PORT` | `4000` | Backend HTTP port |
+| `DATABASE_URL` | — | PostgreSQL connection string |
+| `JWT_SECRET` | — | At least 32 characters (`openssl rand -base64 48`) |
+| `AI_KEY_SECRET` | — | At least 32 characters; encrypts stored AI provider keys |
+| `CORS_ORIGIN` | `http://localhost:3000` | Comma-separated list of allowed frontend origins |
+| `ALLOW_SIGNUPS` | `true` | Set to `false` to disable new registrations after creating your account |
+| `ACCESS_TOKEN_TTL_SECONDS` | `900` | Access token lifetime in seconds |
+| `REFRESH_TOKEN_TTL_DAYS` | `30` | Refresh token lifetime in days |
+| `LLM_PROVIDER` | `user` | `user` (configured providers) or `mock` (canned replies for dev/tests) |
+| `LLM_MAX_TOKENS` | `2048` | Max output tokens per LLM call |
+| `LLM_TIMEOUT_SECONDS` | `120` | Request timeout for LLM calls |
+
+## Verification
+
+```bash
+# Backend typecheck & tests
+cd backend && bun run typecheck && bun test
+
+# Frontend typecheck & production build
+cd app && bunx tsc --noEmit && bun run build
+```

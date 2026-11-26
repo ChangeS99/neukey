@@ -1,0 +1,54 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: neukey-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-neukey}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-neukey}
+      POSTGRES_DB: ${POSTGRES_DB:-neukey}
+    volumes:
+      - neukey-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-neukey} -d ${POSTGRES_DB:-neukey}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    container_name: neukey-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PORT: 4000
+      DATABASE_URL: postgres://${POSTGRES_USER:-neukey}:${POSTGRES_PASSWORD:-neukey}@postgres:5432/${POSTGRES_DB:-neukey}
+      JWT_SECRET: ${JWT_SECRET:-change-me-to-a-long-random-string-of-at-least-32-chars}
+      AI_KEY_SECRET: ${AI_KEY_SECRET:-change-me-to-a-long-random-string-of-at-least-32-chars}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      ALLOW_SIGNUPS: ${ALLOW_SIGNUPS:-true}
+      ACCESS_TOKEN_TTL_SECONDS: ${ACCESS_TOKEN_TTL_SECONDS:-900}
+      REFRESH_TOKEN_TTL_DAYS: ${REFRESH_TOKEN_TTL_DAYS:-30}
+      LLM_PROVIDER: ${LLM_PROVIDER:-user}
+      LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-2048}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-120}
+
+  app:
+    build:
+      context: ./app
+    container_name: neukey-app
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    environment:
+      PORT: 3000
+      API_URL: http://backend:4000
+
+volumes:
+  neukey-pgdata:

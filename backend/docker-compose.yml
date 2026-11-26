@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: neukey-postgres
+    environment:
+      POSTGRES_USER: neukey
+      POSTGRES_PASSWORD: neukey
+      POSTGRES_DB: neukey
+    ports:
+      - "5433:5432"
+    volumes:
+      - neukey-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U neukey -d neukey"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  neukey-pgdata:

@@ -1,0 +1,20 @@
+@import "@bprogress/core/css";
+
+/* Links */
+a {
+  text-decoration: none;
+}
+
+/* Reset */
+body {
+  margin: 0;
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+
+/* Top navigation progress bar */
+:root {
+  --bprogress-color: var(--primary);
+}
