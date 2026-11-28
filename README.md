@@ -30,10 +30,14 @@ The fastest way to self-host Neukey (PostgreSQL + Backend + Frontend) is with Do
 cp .env.example .env
 # Edit .env and set strong random values for JWT_SECRET and AI_KEY_SECRET:
 #   openssl rand -base64 48
+# If hosting on a domain or custom APP_PORT, also set CORS_ORIGIN (e.g. https://neukey.example.com,http://localhost:3000)
 docker compose up -d --build
 ```
 
-Open `http://localhost:3000` and create your account. The **first user to sign up** becomes the workspace admin and can configure AI providers and web search in **Settings**. Once your account is created, you can set `ALLOW_SIGNUPS=false` in `.env` and run `docker compose up -d` to close registrations.
+Open `http://localhost:3000` (or your configured domain) and create your account. Keep `ALLOW_SIGNUPS=true` for this first startup—registrations are blocked unconditionally when `ALLOW_SIGNUPS=false`, even if no users exist yet. The **first user to sign up** becomes the workspace admin and can configure AI providers and web search in **Settings**. Once your account is created, set `ALLOW_SIGNUPS=false` in `.env` and run `docker compose up -d` to recreate `backend` with registrations disabled.
+
+> [!TIP]
+> Only `app` exposes a host port (`APP_PORT`, default `3000`); `backend` and `postgres` stay internal to the Docker network, and `app` proxies `/api/*` to `http://backend:4000`. If you place a reverse proxy (Nginx, Caddy, Traefik) in front of Neukey, forward all traffic to `app:3000`.
 
 ## Quickstart (Local Development)
 
@@ -81,8 +85,8 @@ Open `http://localhost:3000` and create your account. The **first user to sign u
 | `DATABASE_URL` | — | PostgreSQL connection string |
 | `JWT_SECRET` | — | At least 32 characters (`openssl rand -base64 48`) |
 | `AI_KEY_SECRET` | — | At least 32 characters; encrypts stored AI provider keys |
-| `CORS_ORIGIN` | `http://localhost:3000` | Comma-separated list of allowed frontend origins |
-| `ALLOW_SIGNUPS` | `true` | Set to `false` to disable new registrations after creating your account |
+| `CORS_ORIGIN` | `http://localhost:3000` | Comma-separated list of allowed frontend origins (with scheme, e.g. `https://neukey.example.com,http://localhost:3000`) |
+| `ALLOW_SIGNUPS` | `true` | Must be `true` to register the first account; set to `false` (or `0`) afterwards and run `docker compose up -d` |
 | `ACCESS_TOKEN_TTL_SECONDS` | `900` | Access token lifetime in seconds |
 | `REFRESH_TOKEN_TTL_DAYS` | `30` | Refresh token lifetime in days |
 | `LLM_PROVIDER` | `user` | `user` (configured providers) or `mock` (canned replies for dev/tests) |
