@@ -32,6 +32,8 @@ describe("buildTeachingSystemPrompt", () => {
     const prompt = build("remember", null, []);
     expect(prompt).toContain("- Teach before you test.");
     expect(prompt).toContain("- Stay within this key point.");
+    expect(prompt).toContain("Ancestor key points (above this one):");
+    expect(prompt).toContain("Nested key points (under this one):");
   });
 
   test("lists lower-level checkpoints in level order, with misconceptions and gaps", () => {

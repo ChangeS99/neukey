@@ -3,6 +3,8 @@ import type { KeyPointListItem } from "../key-points/key-points.dto";
 import type { LatestRecordRow, TeachingMessage, TeachingStage } from "./teaching.dto";
 import {
   afterRolling,
+  formatAncestors,
+  formatNested,
   formatSiblings,
   learnerCount,
   levelResults,
@@ -269,5 +271,81 @@ describe("formatSiblings", () => {
 
   test("is empty when the key point has no siblings", () => {
     expect(formatSiblings({ id: "x", parentId: "b" }, tree, records)).toBe("");
+  });
+});
+
+describe("formatAncestors", () => {
+  const kp = (id: string, title: string, position: number, parentId: string | null = null): KeyPointListItem => ({
+    id,
+    subjectId: "s",
+    parentId,
+    title,
+    description: `About ${title}`,
+    position,
+    createdAt: new Date(0),
+    noteCount: 0,
+    sourceCount: 0,
+    linkCount: 0,
+  });
+  const tree = [
+    kp("root", "Why Background Jobs", 0, null),
+    kp("mid", "Fire-and-forget failure modes", 0, "root"),
+    kp("leaf", "Unhandled promise rejections", 0, "mid"),
+  ];
+  const records: LatestRecordRow[] = [
+    { kpId: "root", title: "Why Background Jobs", summary: "Understands async offload", bloomLevel: "understand", gaps: ["Queue tradeoffs"] },
+  ];
+
+  test("lists ancestors top-down with finished summaries and untaught descriptions", () => {
+    expect(formatAncestors({ parentId: "mid" }, tree, records)).toBe(
+      [
+        "1. Why Background Jobs - finished (understand): Understands async offload",
+        "   Gaps: Queue tradeoffs",
+        "2. Fire-and-forget failure modes - not taught yet. Covers: About Fire-and-forget failure modes",
+      ].join("\n"),
+    );
+  });
+
+  test("is empty for a top-level key point", () => {
+    expect(formatAncestors({ parentId: null }, tree, records)).toBe("");
+  });
+});
+
+describe("formatNested", () => {
+  const kp = (id: string, title: string, position: number, parentId: string | null = "parent"): KeyPointListItem => ({
+    id,
+    subjectId: "s",
+    parentId,
+    title,
+    description: `About ${title}`,
+    position,
+    createdAt: new Date(0),
+    noteCount: 0,
+    sourceCount: 0,
+    linkCount: 0,
+  });
+  const tree = [
+    kp("parent", "Fire-and-forget failure modes", 0, null),
+    kp("c2", "No retry or backoff", 1),
+    kp("c1", "Unhandled promise rejections", 0),
+    kp("g1", "Node unhandledRejection event", 0, "c1"),
+    kp("other", "Redis persistence", 1, null),
+  ];
+  const records: LatestRecordRow[] = [
+    { kpId: "c2", title: "No retry or backoff", summary: "Knows exponential backoff", bloomLevel: "apply", gaps: [] },
+  ];
+
+  test("lists nested descendants in tree order with untaught descriptions and finished summaries", () => {
+    expect(formatNested({ id: "parent" }, tree, records)).toBe(
+      [
+        "- Unhandled promise rejections - not taught yet. Covers: About Unhandled promise rejections",
+        "  - Node unhandledRejection event - not taught yet. Covers: About Node unhandledRejection event",
+        "- No retry or backoff - finished (apply): Knows exponential backoff",
+      ].join("\n"),
+    );
+  });
+
+  test("is empty when the key point has no nested key points", () => {
+    expect(formatNested({ id: "other" }, tree, records)).toBe("");
   });
 });

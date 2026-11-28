@@ -22,7 +22,9 @@ export const SOURCES_BUDGET = 8000;
 export const WEB_BUDGET = 4000;
 export const WEB_PAGES_BUDGET = 8000;
 export const OTHERS_BUDGET = 8000;
+export const ANCESTORS_BUDGET = 6000;
 export const SIBLINGS_BUDGET = 6000;
+export const NESTED_BUDGET = 6000;
 export const OWN_RECORD_BUDGET = 2000;
 
 export const HISTORY_CHAR_BUDGET = 24000;
@@ -141,11 +143,52 @@ export function orderRecords(
   return [...rows].sort((a, b) => rank(a.kpId) - rank(b.kpId));
 }
 
+const byOrder = (a: KeyPointListItem, b: KeyPointListItem): number =>
+  a.position - b.position || a.createdAt.getTime() - b.createdAt.getTime();
+
+function formatTreeItem(item: KeyPointListItem, prefix: string, records: LatestRecordRow[], indent = ""): string {
+  const head = `${indent}${prefix}${item.title}`;
+  const record = records.find((r) => r.kpId === item.id);
+  if (!record) return `${head} - not taught yet. Covers: ${cut(item.description || "(no description)", 300)}`;
+  const gaps = record.gaps.length > 0 ? `\n${indent}   Gaps: ${record.gaps.join("; ")}` : "";
+  return `${head} - finished (${record.bloomLevel}): ${cut(record.summary, 600)}${gaps}`;
+}
+
+/** The key point's ancestors from top (root) down to its immediate parent. */
+export function ancestorsOf(kp: { parentId: string | null }, tree: KeyPointListItem[]): KeyPointListItem[] {
+  const byId = new Map(tree.map((k) => [k.id, k]));
+  const seen = new Set<string>();
+  const out: KeyPointListItem[] = [];
+  for (let p = kp.parentId; p && !seen.has(p); ) {
+    seen.add(p);
+    const node = byId.get(p);
+    if (!node) break;
+    out.unshift(node);
+    p = node.parentId;
+  }
+  return out;
+}
+
+/**
+ * The key point's ancestors from top to immediate parent, each marked finished (with level, summary and gaps)
+ * or not taught yet (with its description). Empty for top-level key points.
+ */
+export function formatAncestors(
+  kp: { parentId: string | null },
+  tree: KeyPointListItem[],
+  records: LatestRecordRow[],
+): string {
+  const ancestors = ancestorsOf(kp, tree);
+  if (ancestors.length === 0) return "";
+  return fitLines(
+    ancestors.map((a, i) => formatTreeItem(a, `${i + 1}. `, records)),
+    ANCESTORS_BUDGET,
+  );
+}
+
 /** The key point's siblings (itself included) in their order under the shared parent. */
 export function siblingsOf(kp: { id: string; parentId: string | null }, tree: KeyPointListItem[]): KeyPointListItem[] {
-  return tree
-    .filter((k) => k.parentId === kp.parentId)
-    .sort((a, b) => a.position - b.position || a.createdAt.getTime() - b.createdAt.getTime());
+  return tree.filter((k) => k.parentId === kp.parentId).sort(byOrder);
 }
 
 /**
@@ -160,15 +203,55 @@ export function formatSiblings(
 ): string {
   const siblings = siblingsOf(kp, tree);
   if (!siblings.some((s) => s.id !== kp.id)) return "";
-  const lines = siblings.map((s, i) => {
-    const head = `${i + 1}. ${s.title}`;
-    if (s.id === kp.id) return `${head} - THIS KEY POINT`;
-    const record = records.find((r) => r.kpId === s.id);
-    if (!record) return `${head} - not taught yet. Covers: ${cut(s.description || "(no description)", 300)}`;
-    const gaps = record.gaps.length > 0 ? `\n   Gaps: ${record.gaps.join("; ")}` : "";
-    return `${head} - finished (${record.bloomLevel}): ${cut(record.summary, 600)}${gaps}`;
-  });
+  const lines = siblings.map((s, i) =>
+    s.id === kp.id ? `${i + 1}. ${s.title} - THIS KEY POINT` : formatTreeItem(s, `${i + 1}. `, records),
+  );
   return fitLines(lines, SIBLINGS_BUDGET);
+}
+
+/** Descendants of the key point in pre-order (siblings sorted by position), with nesting depth (0 = direct child). */
+export function nestedOf(
+  kp: { id: string },
+  tree: KeyPointListItem[],
+): { item: KeyPointListItem; depth: number }[] {
+  const childrenByParent = new Map<string, KeyPointListItem[]>();
+  for (const k of tree) {
+    if (!k.parentId) continue;
+    const list = childrenByParent.get(k.parentId) ?? [];
+    list.push(k);
+    childrenByParent.set(k.parentId, list);
+  }
+  for (const list of childrenByParent.values()) list.sort(byOrder);
+
+  const out: { item: KeyPointListItem; depth: number }[] = [];
+  const seen = new Set<string>([kp.id]);
+  const walk = (parentId: string, depth: number) => {
+    for (const child of childrenByParent.get(parentId) ?? []) {
+      if (seen.has(child.id)) continue;
+      seen.add(child.id);
+      out.push({ item: child, depth });
+      walk(child.id, depth + 1);
+    }
+  };
+  walk(kp.id, 0);
+  return out;
+}
+
+/**
+ * Nested key points under this key point in tree order, each marked finished or not taught yet (with what it covers),
+ * so the tutor defers their detailed material to those child sessions. Empty when there are no nested key points.
+ */
+export function formatNested(
+  kp: { id: string },
+  tree: KeyPointListItem[],
+  records: LatestRecordRow[],
+): string {
+  const nested = nestedOf(kp, tree);
+  if (nested.length === 0) return "";
+  return fitLines(
+    nested.map(({ item, depth }) => formatTreeItem(item, "- ", records, "  ".repeat(depth))),
+    NESTED_BUDGET,
+  );
 }
 
 export function formatOthers(rows: LatestRecordRow[]): string {

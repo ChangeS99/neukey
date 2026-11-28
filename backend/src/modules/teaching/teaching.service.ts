@@ -13,11 +13,14 @@ import type { NotesRepository } from "../notes/notes.repository";
 import type { NotesService } from "../notes/notes.service";
 import {
   afterRolling,
+  ancestorsOf,
   assembleContext,
   bloomCheckpoints,
   citationsFor,
   cut,
+  formatAncestors,
   formatHits,
+  formatNested,
   formatNotes,
   formatOthers,
   formatSiblings,
@@ -26,6 +29,7 @@ import {
   learnerCount,
   levelResults,
   linkUrls,
+  nestedOf,
   NUDGE_AFTER,
   OWN_RECORD_BUDGET,
   orderRecords,
@@ -670,9 +674,14 @@ export class TeachingService {
       }
     }
 
-    const siblingIds = new Set(siblingsOf(kp, tree).map((s) => s.id));
+    const excludedFromOthers = new Set([
+      kp.id,
+      ...ancestorsOf(kp, tree).map((a) => a.id),
+      ...siblingsOf(kp, tree).map((s) => s.id),
+      ...nestedOf(kp, tree).map((n) => n.item.id),
+    ]);
     const others = orderRecords(
-      subjectRecords.filter((r) => r.kpId !== kp.id && !siblingIds.has(r.kpId)),
+      subjectRecords.filter((r) => !excludedFromOthers.has(r.kpId)),
       kp,
       tree,
     );
@@ -681,7 +690,9 @@ export class TeachingService {
         title: "Earlier record of this key point",
         body: own[0] ? `Level reached: ${own[0].bloomLevel}\n${cut(own[0].summary, OWN_RECORD_BUDGET)}` : "",
       },
+      { title: "Ancestor key points (from top to immediate parent)", body: formatAncestors(kp, tree, subjectRecords) },
       { title: "Sibling key points, in order (this key point among them)", body: formatSiblings(kp, tree, subjectRecords) },
+      { title: "Nested key points under this key point (covered in their own sessions)", body: formatNested(kp, tree, subjectRecords) },
       { title: "Other finished key points in this subject", body: formatOthers(others) },
       { title: "Learner's notes", body: formatNotes(notes) },
       { title: "Saved sources and links", body: formatSources(sources, pages, failed) },

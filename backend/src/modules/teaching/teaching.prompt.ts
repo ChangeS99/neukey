@@ -18,8 +18,13 @@ export type NoteSource = { checkpoints: string } | { transcript: string };
 const QUOTE_RULE =
   "- When the learner's message starts with quoted lines (> ...), those are parts of your earlier replies they are asking about. A line starting with ↳ right under a quote is their question about that part. Answer each quote's question in order, briefly, under a short reference to it; then respond to the rest of the message and continue the session.";
 
-const SCOPE_RULE =
-  "- Stay within this key point. The reference material lists its sibling key points in order: build on the finished ones, but do not teach or ask about what a sibling that is not taught yet covers. If the learner asks about it, say in one sentence that it comes in that key point. Web pages and search results may run ahead of this key point; use only the parts that belong to it.";
+const SCOPE_RULE = [
+  "- Stay within this key point.",
+  "  - Ancestor key points (above this one): build on finished ancestors without re-teaching them; if an ancestor is not taught yet, give only the brief framing needed so this key point makes sense.",
+  "  - Sibling key points: build on the finished ones, but do not teach or ask about what a sibling that is not taught yet covers. If the learner asks about it, say in one sentence that it comes in that key point.",
+  "  - Nested key points (under this one): keep this session at this key point's overview/framing level and do not teach or test the detailed material that untaught nested key points cover (only name them where helpful; if the learner asks for their details, say in one sentence that it is covered in that nested key point). Build on nested key points that are already finished without re-teaching them.",
+  "  - Web pages and search results may run ahead of this key point; use only the parts that belong to it.",
+].join("\n");
 
 const SEEN_PARAGRAPH =
   "Who has seen what: the learner wrote or saved their notes and saved sources and links, so you may refer to those as theirs. The web pages and web search results were found by you and the learner has not seen them. Teach from them in your own words; never call them \"the article\", \"your source\" or similar, and never point the learner to one unless you give its URL in the same message.";
