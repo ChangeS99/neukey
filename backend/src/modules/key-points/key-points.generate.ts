@@ -209,7 +209,7 @@ export class KeyPointsGenerator {
         userId: plan.userId,
         system,
         messages: [{ role: "user", content: user }],
-        maxTokens: plan.mode === "outline" ? 6000 : 1500,
+        maxTokens: plan.mode === "outline" ? 8000 : 4000,
         json: { kind: plan.mode },
         signal,
       },
