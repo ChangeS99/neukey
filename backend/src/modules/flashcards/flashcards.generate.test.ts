@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { buildFactcheckPrompt, buildFlashcardsPrompt, type MaterialSource } from "./flashcards.generate-prompt";
 import { cardText, cleanDrafts, dedupeKey } from "./flashcards.generate";
 import { mapChecks } from "./flashcards.factcheck";
-import type { DraftSource } from "./flashcards.dto";
+import { llmFlashcardsSchema, type DraftSource } from "./flashcards.dto";
+import { parseJsonReply } from "@/shared/llm/json";
 import type { WebPage } from "@/shared/web/web-tools";
 
 const noteSource: DraftSource = { kind: "note", id: "note-1", title: "Capitals" };
@@ -202,5 +203,27 @@ describe("prompts", () => {
     expect(user).toContain("[0] type basic");
     expect(user).toContain("[1] type basic");
     expect(user).not.toContain("<reference_pages>");
+  });
+});
+
+describe("llmFlashcardsSchema", () => {
+  test("accepts both nested content and flattened card fields", () => {
+    const raw = JSON.stringify({
+      cards: [
+        { type: "basic", content: { front: "Q1", back: "A1" }, source: "N1" },
+        { type: "basic", front: "Q2", back: "A2", source: "N1" },
+      ],
+    });
+    const parsed = parseJsonReply(raw, llmFlashcardsSchema);
+    const drafts = cleanDrafts(parsed.cards, {
+      types: ["basic"],
+      existing: [],
+      count: "auto",
+      sources,
+    });
+    expect(drafts).toEqual([
+      { type: "basic", content: { front: "Q1", back: "A1" }, source: noteSource },
+      { type: "basic", content: { front: "Q2", back: "A2" }, source: noteSource },
+    ]);
   });
 });

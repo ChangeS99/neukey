@@ -13,27 +13,20 @@ import type { NotesRepository } from "../notes/notes.repository";
 import type { NotesService } from "../notes/notes.service";
 import {
   afterRolling,
-  ancestorsOf,
   assembleContext,
   bloomCheckpoints,
   citationsFor,
   cut,
-  formatAncestors,
   formatHits,
-  formatNested,
   formatNotes,
-  formatOthers,
-  formatSiblings,
   formatSources,
+  formatSubjectTree,
   formatWebPages,
   learnerCount,
   levelResults,
   linkUrls,
-  nestedOf,
   NUDGE_AFTER,
   OWN_RECORD_BUDGET,
-  orderRecords,
-  siblingsOf,
   splitForRolling,
   stageHistory,
   toLlmMessages,
@@ -547,7 +540,7 @@ export class TeachingService {
       kp,
       userId,
       sessionId: session.id,
-      context: gathered.context,
+      context: await this.liveContext(userId, kp, gathered.context),
       level: session.level,
       history: [],
       checkpoints: [],
@@ -575,7 +568,7 @@ export class TeachingService {
       kp,
       userId,
       sessionId: session.id,
-      context: session.context,
+      context: await this.liveContext(userId, kp, session.context),
       level: session.level,
       history: [],
       checkpoints,
@@ -614,7 +607,7 @@ export class TeachingService {
       kp,
       userId,
       sessionId: session.id,
-      context: session.context,
+      context: await this.liveContext(userId, kp, session.context),
       level: session.level,
       history,
       checkpoints,
@@ -625,19 +618,27 @@ export class TeachingService {
     });
   }
 
+  private async liveContext(userId: string, kp: KeyPointWithPath, storedContext: string): Promise<string> {
+    const [tree, subjectRecords] = await Promise.all([
+      this.keyPoints.listBySubject(userId, kp.subjectId),
+      this.repo.latestRecordsForSubject(userId, kp.subjectId),
+    ]);
+    const subjectTree = formatSubjectTree(kp, tree, subjectRecords);
+    if (!subjectTree) return storedContext;
+    const treeSection = assembleContext([{ title: "Subject tree (full outline; this key point marked)", body: subjectTree }]);
+    return storedContext ? `${treeSection}\n\n${storedContext}` : treeSection;
+  }
+
   /**
    * Gathers the context a session runs on: notes, saved sources and links, a web search with its top pages read,
-   * the key point's own last record and the other key points' summaries. Web failures are
-   * notices, and the session goes on without them.
+   * and the key point's own last record. Web failures are notices, and the session goes on without them.
    */
   private async *gatherContext(userId: string, kp: KeyPointWithPath, signal: AbortSignal): AsyncGenerator<TeachingEvent, GatheredContext> {
     yield { type: "status", text: "Gathering notes and sources" };
-    const [notes, attachments, own, tree, subjectRecords] = await Promise.all([
+    const [notes, attachments, own] = await Promise.all([
       this.notes.listByKp(userId, kp.id),
       this.attachments.listByKp(userId, kp.id),
       this.repo.listRecords(userId, kp.id),
-      this.keyPoints.listBySubject(userId, kp.subjectId),
-      this.repo.latestRecordsForSubject(userId, kp.subjectId),
     ]);
     const sources = attachments.filter((a) => !(a.url && isVideoUrl(a.url)));
 
@@ -674,26 +675,11 @@ export class TeachingService {
       }
     }
 
-    const excludedFromOthers = new Set([
-      kp.id,
-      ...ancestorsOf(kp, tree).map((a) => a.id),
-      ...siblingsOf(kp, tree).map((s) => s.id),
-      ...nestedOf(kp, tree).map((n) => n.item.id),
-    ]);
-    const others = orderRecords(
-      subjectRecords.filter((r) => !excludedFromOthers.has(r.kpId)),
-      kp,
-      tree,
-    );
     const context = assembleContext([
       {
         title: "Earlier record of this key point",
         body: own[0] ? `Level reached: ${own[0].bloomLevel}\n${cut(own[0].summary, OWN_RECORD_BUDGET)}` : "",
       },
-      { title: "Ancestor key points (from top to immediate parent)", body: formatAncestors(kp, tree, subjectRecords) },
-      { title: "Sibling key points, in order (this key point among them)", body: formatSiblings(kp, tree, subjectRecords) },
-      { title: "Nested key points under this key point (covered in their own sessions)", body: formatNested(kp, tree, subjectRecords) },
-      { title: "Other finished key points in this subject", body: formatOthers(others) },
       { title: "Learner's notes", body: formatNotes(notes) },
       { title: "Saved sources and links", body: formatSources(sources, pages, failed) },
       { title: "Web pages", body: formatWebPages(webPages) },

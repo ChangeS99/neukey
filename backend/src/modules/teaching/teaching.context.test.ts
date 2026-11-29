@@ -6,6 +6,7 @@ import {
   formatAncestors,
   formatNested,
   formatSiblings,
+  formatSubjectTree,
   learnerCount,
   levelResults,
   ROLLING_KEEP_CHARS,
@@ -347,5 +348,47 @@ describe("formatNested", () => {
 
   test("is empty when the key point has no nested key points", () => {
     expect(formatNested({ id: "other" }, tree, records)).toBe("");
+  });
+});
+
+describe("formatSubjectTree", () => {
+  const kp = (id: string, title: string, position: number, parentId: string | null = null): KeyPointListItem => ({
+    id,
+    subjectId: "s",
+    parentId,
+    title,
+    description: `About ${title}`,
+    position,
+    createdAt: new Date(0),
+    noteCount: 0,
+    sourceCount: 0,
+    linkCount: 0,
+  });
+  const tree = [
+    kp("b2", "Queues", 1, null),
+    kp("b1", "Foundations", 0, null),
+    kp("c2", "Dead-letter queues", 1, "b2"),
+    kp("c1", "Exchanges", 0, "b1"),
+    kp("g1", "Topic routing", 0, "c1"),
+  ];
+  const records: LatestRecordRow[] = [
+    { kpId: "b1", title: "Foundations", summary: "Understands AMQP basics", bloomLevel: "understand", gaps: ["Exchange types"] },
+  ];
+
+  test("renders the entire tree in pre-order with THIS KEY POINT, finished, and untaught branches", () => {
+    expect(formatSubjectTree({ id: "c1" }, tree, records)).toBe(
+      [
+        "- Foundations - finished (understand): Understands AMQP basics",
+        "   Gaps: Exchange types",
+        "  - Exchanges - THIS KEY POINT",
+        "    - Topic routing - not taught yet. Covers: About Topic routing",
+        "- Queues - not taught yet. Covers: About Queues",
+        "  - Dead-letter queues - not taught yet. Covers: About Dead-letter queues",
+      ].join("\n"),
+    );
+  });
+
+  test("is empty when the subject only contains this key point", () => {
+    expect(formatSubjectTree({ id: "b1" }, [kp("b1", "Foundations", 0, null)], records)).toBe("");
   });
 });

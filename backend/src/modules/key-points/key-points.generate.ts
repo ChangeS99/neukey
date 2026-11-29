@@ -8,6 +8,7 @@ import { buildGeneratePrompt, type PromptMaterial, type PromptParent } from "./k
 import {
   llmTreeReply,
   type ExpandDepth,
+  type GenerateCoverage,
   type GenerateEvent,
   type GenerateKeyPointsDto,
   type GeneratedKeyPoint,
@@ -20,7 +21,7 @@ import { nextPosition, pathTo } from "./key-points.service";
 const MAX_OUTLINE_CHARS = 12000;
 const MAX_NODES = 60;
 const MAX_DEPTH = 4;
-const MAX_EXPAND = 8;
+const EXPAND_CAPS: Record<GenerateCoverage, number> = { standard: 8, gaps: 12, comprehensive: 16 };
 const MAX_WEB_HITS = 5;
 const MAX_SNIPPET = 500;
 const WEB_PAGES_TO_READ = 3;
@@ -36,6 +37,7 @@ export type GenerationPlan = {
   outline: string;
   parent?: PromptParent;
   guidance?: string;
+  coverage: GenerateCoverage;
   query: string;
   /** The parent's own notes, sources, links and latest teaching record. Absent for the top level. */
   material?: PromptMaterial;
@@ -117,6 +119,7 @@ export class KeyPointsGenerator {
       outline: outlineText(all),
       parent,
       guidance: dto.guidance,
+      coverage: dto.coverage,
       query,
       material,
       ownUrls,
@@ -193,6 +196,7 @@ export class KeyPointsGenerator {
       outline: plan.outline,
       parent: plan.parent,
       guidance: plan.guidance,
+      coverage: plan.coverage,
       material: plan.material,
       web: snippets,
       pages,
@@ -222,10 +226,12 @@ export class KeyPointsGenerator {
     const items =
       plan.mode === "outline"
         ? cleanOutline(reply.items)
-        : cleanExpand(reply.items, plan.parent?.children ?? []);
+        : cleanExpand(reply.items, plan.parent?.children ?? [], EXPAND_CAPS[plan.coverage]);
     // Only a key point inside the tree gets a depth verdict; the subject's top level always expands.
     const depth = plan.mode === "expand" && plan.parent?.path.length ? reply.depth : undefined;
-    if (items.length === 0 && depth?.verdict !== "basic") throw new BadGatewayError("The AI did not suggest any key points, try again");
+    if (items.length === 0 && depth?.verdict !== "basic" && plan.coverage !== "gaps") {
+      throw new BadGatewayError("The AI did not suggest any key points, try again");
+    }
     yield { type: "result", mode: plan.mode, items, ...(depth ? { depth } : {}) };
     yield { type: "done" };
   }
@@ -271,11 +277,11 @@ function cleanOutline(nodes: GeneratedKeyPoint[]): GeneratedKeyPoint[] {
 }
 
 /** Flat list of new children: drops existing titles, duplicates and any nested children. */
-function cleanExpand(nodes: GeneratedKeyPoint[], existingTitles: string[]): GeneratedKeyPoint[] {
+function cleanExpand(nodes: GeneratedKeyPoint[], existingTitles: string[], cap: number): GeneratedKeyPoint[] {
   const taken = new Set(existingTitles.map((t) => t.trim().toLowerCase()));
   const out: GeneratedKeyPoint[] = [];
   for (const n of nodes) {
-    if (out.length >= MAX_EXPAND) break;
+    if (out.length >= cap) break;
     const title = clip(n.title, 200);
     const key = title.toLowerCase();
     if (!title || taken.has(key)) continue;

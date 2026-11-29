@@ -18,7 +18,7 @@ export function Modal({ open, onClose, title, className, locked = false, childre
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !locked && onClose()}>
       <DialogContent
-        className={cn("max-w-md", locked && "[&>button.absolute]:hidden", className)}
+        className={cn("max-h-[90vh] max-w-md overflow-y-auto", locked && "[&>button.absolute]:hidden", className)}
         aria-describedby={undefined}
         onEscapeKeyDown={(e) => locked && e.preventDefault()}
         onPointerDownOutside={(e) => locked && e.preventDefault()}

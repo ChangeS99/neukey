@@ -172,7 +172,7 @@ export const MessageList = memo(function MessageList({ messages, turn, marks, on
         {turn && (
           <div className={ASSISTANT_BLOCK} aria-live="polite">
             {turn.assistantText ? (
-              <ChatMarkdown text={turn.assistantText} />
+              <ChatMarkdown text={turn.assistantText} streaming />
             ) : (
               <p className="text-muted-foreground">{turn.status ?? "Thinking..."}</p>
             )}

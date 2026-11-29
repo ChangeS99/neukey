@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Check, Circle, Layers, Loader2, Minus, RotateCcw, Sparkles, Square } from "lucide-react";
 import { Modal } from "@/components/Modal";
-import type { ExpandDepth, KeyPointTreeItem } from "@/lib/api";
+import type { ExpandDepth, GenerateCoverage, KeyPointTreeItem } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { useCreateKeyPointTree, useGenerateStream } from "../../hooks/use-key-points";
+import { useCreateKeyPointTree, useGenerateStream, useUpdateKeyPoint } from "../../hooks/use-key-points";
 import { GeneratedTreeForm } from "../forms/GeneratedTreeForm";
 
 type GenerateKeyPointsDialogProps = {
@@ -31,8 +31,9 @@ export function GenerateKeyPointsDialog({
   const title = isOutline ? `Generate outline for ${subjectTitle}` : `Expand ${parentTitle ?? subjectTitle}`;
   const stream = useGenerateStream(subjectId);
   const create = useCreateKeyPointTree(subjectId);
+  const update = useUpdateKeyPoint(subjectId);
   const { reset } = stream;
-  const busy = stream.running || create.isPending;
+  const busy = stream.running || create.isPending || update.isPending;
 
   // Each opening starts fresh: the last draft and its progress are dropped on close.
   useEffect(() => {
@@ -48,6 +49,7 @@ export function GenerateKeyPointsDialog({
         onAccepted={onAccepted}
         stream={stream}
         create={create}
+        update={update}
       />
     </Modal>
   );
@@ -55,6 +57,7 @@ export function GenerateKeyPointsDialog({
 
 type GenerateStream = ReturnType<typeof useGenerateStream>;
 type CreateTree = ReturnType<typeof useCreateKeyPointTree>;
+type UpdateKeyPoint = ReturnType<typeof useUpdateKeyPoint>;
 
 type GenerateKeyPointsFormProps = {
   isOutline: boolean;
@@ -63,6 +66,7 @@ type GenerateKeyPointsFormProps = {
   onAccepted: (parentId: string | null) => void;
   stream: GenerateStream;
   create: CreateTree;
+  update: UpdateKeyPoint;
 };
 
 const OUTLINE_COPY =
@@ -75,12 +79,36 @@ const secondaryButton =
   "inline-flex h-9 items-center gap-2 rounded-md border bg-background px-3 text-sm hover:bg-accent disabled:opacity-60";
 const field = "w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring/50";
 
-function GenerateKeyPointsForm({ isOutline, parentId, onClose, onAccepted, stream, create }: GenerateKeyPointsFormProps) {
-  const [guidance, setGuidance] = useState("");
-  const { running, steps, notices, result, error, elapsed, run, stop } = stream;
-  const busy = running || create.isPending;
+const COVERAGE_OPTIONS: { value: GenerateCoverage; label: string; hint: string }[] = [
+  { value: "standard", label: "Standard", hint: "3–8 core subtopics for this level." },
+  { value: "comprehensive", label: "Comprehensive", hint: "6–16 subtopics covering principles, nuances, exceptions, and applications." },
+  { value: "gaps", label: "Find gaps", hint: "Audits existing children and suggests only missing topics." },
+];
 
-  const generate = () => void run({ parentId, guidance: guidance.trim() || undefined });
+const FOCUS_CHIPS = [
+  "Core principles",
+  "Examples & applications",
+  "Common misconceptions",
+  "Prerequisites",
+];
+
+function GenerateKeyPointsForm({ isOutline, parentId, onClose, onAccepted, stream, create, update }: GenerateKeyPointsFormProps) {
+  const [guidance, setGuidance] = useState("");
+  const [coverage, setCoverage] = useState<GenerateCoverage>("standard");
+  const { running, steps, notices, result, error, elapsed, run, stop } = stream;
+  const busy = running || create.isPending || update.isPending;
+
+  const generate = () =>
+    void run({ parentId, guidance: guidance.trim() || undefined, ...(isOutline ? {} : { coverage }) });
+
+  const addFocusChip = (chip: string) => {
+    setGuidance((prev) => {
+      const trimmed = prev.trim();
+      if (!trimmed) return chip;
+      if (trimmed.toLowerCase().includes(chip.toLowerCase())) return prev;
+      return `${trimmed}, ${chip}`;
+    });
+  };
 
   const accept = async (items: KeyPointTreeItem[]) => {
     try {
@@ -91,6 +119,60 @@ function GenerateKeyPointsForm({ isOutline, parentId, onClose, onAccepted, strea
       // The mutation's onError already shows a toast.
     }
   };
+
+  const updateDescription = parentId
+    ? async (description: string) => {
+        try {
+          await update.mutateAsync({ id: parentId, input: { description } });
+          onClose();
+        } catch {
+          // The mutation's onError already shows a toast.
+        }
+      }
+    : undefined;
+
+  const coverageSelector = !isOutline && (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm font-medium">Coverage</span>
+      <div className="inline-flex w-fit rounded-md border bg-muted/40 p-0.5">
+        {COVERAGE_OPTIONS.map((opt) => {
+          const active = coverage === opt.value;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              disabled={running}
+              onClick={() => setCoverage(opt.value)}
+              className={cn(
+                "rounded px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-60",
+                active ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-xs text-muted-foreground">{COVERAGE_OPTIONS.find((o) => o.value === coverage)?.hint}</p>
+    </div>
+  );
+
+  const focusChips = !isOutline && (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="text-xs text-muted-foreground">Focus:</span>
+      {FOCUS_CHIPS.map((chip) => (
+        <button
+          key={chip}
+          type="button"
+          disabled={running}
+          onClick={() => addFocusChip(chip)}
+          className="rounded-full border bg-background px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-60"
+        >
+          + {chip}
+        </button>
+      ))}
+    </div>
+  );
 
   const guidanceInput = (
     <textarea
@@ -136,10 +218,14 @@ function GenerateKeyPointsForm({ isOutline, parentId, onClose, onAccepted, strea
     return (
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted-foreground">{isOutline ? OUTLINE_COPY : EXPAND_COPY}</p>
-        <label className="flex flex-col gap-1.5 text-sm font-medium">
-          Guidance (optional)
-          {guidanceInput}
-        </label>
+        {coverageSelector}
+        <div className="flex flex-col gap-1.5">
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            Guidance (optional)
+            {guidanceInput}
+          </label>
+          {focusChips}
+        </div>
         {error && <p className="text-sm text-destructive">{error}</p>}
         <div className="flex justify-end">
           <button type="button" onClick={generate} disabled={busy} className={primaryButton}>
@@ -159,10 +245,14 @@ function GenerateKeyPointsForm({ isOutline, parentId, onClose, onAccepted, strea
         </p>
       ))}
       <details className="text-sm">
-        <summary className="cursor-pointer text-muted-foreground">Guidance</summary>
-        <div className="mt-2">{guidanceInput}</div>
+        <summary className="cursor-pointer text-muted-foreground">Coverage & guidance</summary>
+        <div className="mt-2 flex flex-col gap-3">
+          {coverageSelector}
+          {guidanceInput}
+          {focusChips}
+        </div>
       </details>
-      {result.depth && <DepthVerdict depth={result.depth} />}
+      {result.depth && <DepthVerdict depth={result.depth} busy={busy} onUpdateDescription={updateDescription} />}
       {result.items.length === 0 ? (
         <div className="flex flex-col items-start gap-3">
           <p className="text-sm text-muted-foreground">
@@ -183,8 +273,17 @@ function GenerateKeyPointsForm({ isOutline, parentId, onClose, onAccepted, strea
 }
 
 /** The AI's opinion on whether this key point needs expanding, so the learner can stop here. */
-function DepthVerdict({ depth }: { depth: ExpandDepth }) {
+function DepthVerdict({
+  depth,
+  busy,
+  onUpdateDescription,
+}: {
+  depth: ExpandDepth;
+  busy: boolean;
+  onUpdateDescription?: (description: string) => void;
+}) {
   const basic = depth.verdict === "basic";
+  const suggested = depth.suggestedDescription;
   return (
     <div className={cn("flex items-start gap-2 rounded-md border p-3 text-sm", basic && "border-primary/40 bg-primary/5")}>
       {basic ? (
@@ -192,9 +291,27 @@ function DepthVerdict({ depth }: { depth: ExpandDepth }) {
       ) : (
         <Layers className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
       )}
-      <div className="flex flex-col gap-0.5">
-        <p className="font-medium">{basic ? "Basic enough, no need to expand" : "Worth expanding"}</p>
-        {depth.reason && <p className="text-muted-foreground">{depth.reason}</p>}
+      <div className="flex flex-1 flex-col gap-1.5">
+        <div className="flex flex-col gap-0.5">
+          <p className="font-medium">{basic ? "Basic enough, no need to expand" : "Worth expanding"}</p>
+          {depth.reason && <p className="text-muted-foreground">{depth.reason}</p>}
+        </div>
+        {suggested && (
+          <div className="flex flex-col items-start gap-2 rounded-md border bg-background/80 p-2.5">
+            <p className="text-xs font-medium text-muted-foreground">Suggested description for this key point:</p>
+            <p className="text-xs leading-relaxed text-foreground">{suggested}</p>
+            {onUpdateDescription && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onUpdateDescription(suggested)}
+                className={secondaryButton}
+              >
+                Update description
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

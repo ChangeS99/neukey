@@ -25,6 +25,7 @@ export const OTHERS_BUDGET = 8000;
 export const ANCESTORS_BUDGET = 6000;
 export const SIBLINGS_BUDGET = 6000;
 export const NESTED_BUDGET = 6000;
+export const SUBJECT_TREE_BUDGET = 24000;
 export const OWN_RECORD_BUDGET = 2000;
 
 export const HISTORY_CHAR_BUDGET = 24000;
@@ -259,6 +260,51 @@ export function formatOthers(rows: LatestRecordRow[]): string {
     rows.map((r) => `- ${r.title} (${r.bloomLevel}): ${cut(r.summary, 600)}`),
     OTHERS_BUDGET,
   );
+}
+
+/**
+ * The entire subject tree in pre-order, with each node marked as `THIS KEY POINT`,
+ * `finished (<level>): <summary>` (plus gaps), or `not taught yet. Covers: <description>`.
+ * Empty when the subject only contains this key point.
+ */
+export function formatSubjectTree(
+  kp: { id: string },
+  tree: KeyPointListItem[],
+  records: LatestRecordRow[],
+): string {
+  if (tree.length <= 1) return "";
+  const ids = new Set(tree.map((k) => k.id));
+  const roots: KeyPointListItem[] = [];
+  const childrenByParent = new Map<string, KeyPointListItem[]>();
+  for (const k of tree) {
+    if (!k.parentId || !ids.has(k.parentId)) {
+      roots.push(k);
+    } else {
+      const list = childrenByParent.get(k.parentId) ?? [];
+      list.push(k);
+      childrenByParent.set(k.parentId, list);
+    }
+  }
+  roots.sort(byOrder);
+  for (const list of childrenByParent.values()) list.sort(byOrder);
+
+  const lines: string[] = [];
+  const seen = new Set<string>();
+  const walk = (item: KeyPointListItem, depth: number) => {
+    if (seen.has(item.id)) return;
+    seen.add(item.id);
+    const indent = "  ".repeat(depth);
+    lines.push(
+      item.id === kp.id
+        ? `${indent}- ${item.title} - THIS KEY POINT`
+        : formatTreeItem(item, "- ", records, indent),
+    );
+    for (const child of childrenByParent.get(item.id) ?? []) {
+      walk(child, depth + 1);
+    }
+  };
+  for (const root of roots) walk(root, 0);
+  return fitLines(lines, SUBJECT_TREE_BUDGET);
 }
 
 /** Joins the non-empty sections under their headings. */

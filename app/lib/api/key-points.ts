@@ -35,10 +35,12 @@ export type KeyPointTreeItem = { title: string; description?: string; children?:
 /** A key point suggested by the LLM. Nothing is saved until it is posted to `createTree`. */
 export type GeneratedKeyPoint = { title: string; description: string; children: GeneratedKeyPoint[] };
 
-export type GenerateKeyPointsInput = { parentId: string | null; guidance?: string };
+export type GenerateCoverage = "standard" | "comprehensive" | "gaps";
+
+export type GenerateKeyPointsInput = { parentId: string | null; guidance?: string; coverage?: GenerateCoverage };
 
 /** The AI's opinion on whether a key point is worth expanding. "basic" means it can be studied as it is. */
-export type ExpandDepth = { verdict: "expand" | "basic"; reason: string };
+export type ExpandDepth = { verdict: "expand" | "basic"; reason: string; suggestedDescription?: string };
 
 export type GenerateKeyPointsResult = {
   mode: "outline" | "expand";
@@ -150,8 +152,13 @@ function textOf(payload: Payload): string {
 
 function toDepth(value: unknown): ExpandDepth | undefined {
   if (!value || typeof value !== "object") return undefined;
-  const { verdict, reason } = value as Record<string, unknown>;
-  return { verdict: verdict === "basic" ? "basic" : "expand", reason: typeof reason === "string" ? reason : "" };
+  const { verdict, reason, suggestedDescription } = value as Record<string, unknown>;
+  const suggested = typeof suggestedDescription === "string" ? suggestedDescription.trim() : "";
+  return {
+    verdict: verdict === "basic" ? "basic" : "expand",
+    reason: typeof reason === "string" ? reason : "",
+    ...(suggested ? { suggestedDescription: suggested } : {}),
+  };
 }
 
 /** Gives every node a `description` and `children` so the preview can rely on both. */

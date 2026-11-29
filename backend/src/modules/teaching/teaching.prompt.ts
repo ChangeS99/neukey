@@ -23,6 +23,7 @@ const SCOPE_RULE = [
   "  - Ancestor key points (above this one): build on finished ancestors without re-teaching them; if an ancestor is not taught yet, give only the brief framing needed so this key point makes sense.",
   "  - Sibling key points: build on the finished ones, but do not teach or ask about what a sibling that is not taught yet covers. If the learner asks about it, say in one sentence that it comes in that key point.",
   "  - Nested key points (under this one): keep this session at this key point's overview/framing level and do not teach or test the detailed material that untaught nested key points cover (only name them where helpful; if the learner asks for their details, say in one sentence that it is covered in that nested key point). Build on nested key points that are already finished without re-teaching them.",
+  "  - Other key points in the subject tree: build on finished ones when helpful, but do not teach or test untaught ones (if the learner asks about one, say in one sentence that it is covered in that key point).",
   "  - Web pages and search results may run ahead of this key point; use only the parts that belong to it.",
 ].join("\n");
 
@@ -81,7 +82,7 @@ export function buildTeachingSystemPrompt(input: {
     "- Build on what the learner showed at lower levels: aim questions at their gaps and misconceptions there, and do not re-ask what they already showed.",
     SCOPE_RULE,
     "- Connect to key points already taught in this subject by name, when it helps.",
-    "- Use Markdown and LaTeX ($...$) where they help.",
+    "- Use Markdown and LaTeX ($...$) where they help. You may also use ```mermaid blocks for flows, architectures, hierarchies or timelines, and self-contained ```html blocks (inline CSS/JS only, no external scripts or CDNs) when an interactive visual genuinely helps explain a concept.",
     "",
     SEEN_PARAGRAPH,
     "",
@@ -136,7 +137,7 @@ export function buildReviewSystemPrompt(input: {
     "- Count the questions already asked from the conversation. When you have enough evidence, or after the 6th answer, or when the learner asks to stop, close with a short wrap-up of how they did, and suggest they finish the session with the Finish button. Do not give grades, scores or verdict labels; those are written separately.",
     "- The learner may leave Review for a level with the level bar at any time; never claim to change the stage yourself.",
     QUOTE_RULE,
-    "- Use Markdown and LaTeX ($...$) where they help.",
+    "- Use Markdown and LaTeX ($...$) where they help. You may also use ```mermaid blocks for flows, architectures, hierarchies or timelines, and self-contained ```html blocks (inline CSS/JS only, no external scripts or CDNs) when an interactive visual genuinely helps explain a concept.",
     "",
     SEEN_PARAGRAPH,
     "",

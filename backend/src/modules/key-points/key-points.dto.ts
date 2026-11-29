@@ -48,9 +48,13 @@ export type RecentKeyPoint = {
 /** A key point plus its path from the top, for context ("Linux / Permissions"). */
 export type KeyPointWithPath = KeyPoint & { path: string[] };
 
+export const GENERATE_COVERAGE = ["standard", "comprehensive", "gaps"] as const;
+export type GenerateCoverage = (typeof GENERATE_COVERAGE)[number];
+
 export const generateKeyPointsDto = z.object({
   parentId: z.string().uuid().nullable().default(null),
   guidance: z.string().trim().max(500).optional(),
+  coverage: z.enum(GENERATE_COVERAGE).default("standard"),
 });
 export type GenerateKeyPointsDto = z.infer<typeof generateKeyPointsDto>;
 
@@ -107,10 +111,20 @@ const llmItem: z.ZodType<GeneratedKeyPoint> = z.lazy(() =>
  * The model's opinion on whether a key point is worth expanding. "basic" means it is already
  * atomic enough to study as it is. Lenient: an unknown verdict counts as "expand".
  */
-const llmDepth = z.object({
-  verdict: z.string().transform((v): ExpandDepth["verdict"] => (v.trim().toLowerCase() === "basic" ? "basic" : "expand")),
-  reason: z.string().default(""),
-});
-export type ExpandDepth = { verdict: "expand" | "basic"; reason: string };
+const llmDepth: z.ZodType<ExpandDepth> = z
+  .object({
+    verdict: z.string(),
+    reason: z.string().default(""),
+    suggestedDescription: z.string().nullish(),
+  })
+  .transform(({ verdict, reason, suggestedDescription }) => {
+    const suggested = suggestedDescription?.trim().slice(0, 2000);
+    return {
+      verdict: (verdict.trim().toLowerCase() === "basic" ? "basic" : "expand") as ExpandDepth["verdict"],
+      reason,
+      ...(suggested ? { suggestedDescription: suggested } : {}),
+    };
+  });
+export type ExpandDepth = { verdict: "expand" | "basic"; reason: string; suggestedDescription?: string };
 
 export const llmTreeReply = z.object({ items: z.array(llmItem).default([]), depth: llmDepth.optional().catch(undefined) });

@@ -1,3 +1,5 @@
+import type { GenerateCoverage } from "./key-points.dto";
+
 /** Characters of reference page text in the prompt, shared by all pages. */
 export const PAGE_TEXT_BUDGET = 6000;
 
@@ -25,6 +27,7 @@ export type GeneratePromptInput = {
   outline: string;
   parent?: PromptParent;
   guidance?: string;
+  coverage?: GenerateCoverage;
   material?: PromptMaterial;
   web: { title: string; url: string; snippet: string }[];
   pages: { title: string; url: string; text: string }[];
@@ -50,13 +53,21 @@ const MODE_RULES = {
     "Cover what the current children miss, ordered from the parent's core details to its most advanced aspects.",
     "When <learner_material> is given, ground the sub key points in it: go deeper on what the notes and sources discuss, and turn the gaps and misconceptions in the teaching record into key points that address them.",
     'Also judge whether the parent is already basic: a single fact, definition or step a learner can study as it is, so that splitting it further would only add filler. Add "depth":{"verdict":"expand"|"basic","reason":"one sentence"} to the JSON object.',
-    'When the verdict is "basic", the items array may be empty or hold only the few sub key points still worth learning.',
+    'When the verdict is "basic" (or when any remaining details/gaps are small enough to live inside this key point without splitting it), include "suggestedDescription":"1-2 sentences" in "depth" with an updated description for the parent key point that folds in those details, and keep the items array empty (or only the few sub key points truly worth separating).',
   ].join("\n"),
 } as const;
 
+const COVERAGE_RULES: Record<GenerateCoverage, string> = {
+  standard: "",
+  comprehensive:
+    "\nCoverage mode (Comprehensive): propose 6-16 sub key points so every major angle is covered—core principles, nuances, exceptions, trade-offs, and practical applications.",
+  gaps:
+    "\nCoverage mode (Find gaps): audit the current children against standard syllabi and the reference material, and return ONLY important missing subtopics, edge cases, nuances, or prerequisites (at most 12). Return an empty items array if the current children already cover the parent well.",
+};
+
 /** Builds the system and user messages for drafting key points. */
 export function buildGeneratePrompt(input: GeneratePromptInput): { system: string; user: string } {
-  const { mode, subjectTitle, parent, guidance, material, web, pages } = input;
+  const { mode, subjectTitle, parent, guidance, coverage = "standard", material, web, pages } = input;
   const lines = [`Subject: ${subjectTitle}`, "", "<existing_outline>", input.outline || "(none)", "</existing_outline>"];
 
   if (mode === "expand" && parent) {
@@ -94,7 +105,8 @@ export function buildGeneratePrompt(input: GeneratePromptInput): { system: strin
     );
   }
 
-  const rules = mode === "outline" ? MODE_RULES.outline : parent?.path.length ? MODE_RULES.expand : MODE_RULES.expandTop;
+  const baseRules = mode === "outline" ? MODE_RULES.outline : parent?.path.length ? MODE_RULES.expand : MODE_RULES.expandTop;
+  const rules = mode === "expand" ? `${baseRules}${COVERAGE_RULES[coverage]}` : baseRules;
   return { system: `${SYSTEM}\n\n${rules}`, user: lines.join("\n") };
 }
 

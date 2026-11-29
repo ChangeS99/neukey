@@ -147,9 +147,22 @@ export const flashcardsBulkDto = z.object({
 });
 export type FlashcardsBulkBody = z.infer<typeof flashcardsBulkDto>;
 
-/** Lenient: each card is validated against its type after parsing. */
+/** Lenient: each card is validated against its type after parsing. Accepts both nested `content` and flattened card fields. */
+const llmRawCardSchema = z
+  .object({
+    type: z.string(),
+    content: z.unknown().optional(),
+    source: z.string().nullish(),
+  })
+  .passthrough()
+  .transform(({ type, content, source, ...rest }) => ({
+    type,
+    content: content !== undefined ? content : rest,
+    source,
+  }));
+
 export const llmFlashcardsSchema = z.object({
-  cards: z.array(z.object({ type: z.string(), content: z.unknown(), source: z.string().nullish() })),
+  cards: z.array(llmRawCardSchema),
 });
 
 /** Lenient: unknown verdicts become "unsure" and unknown indices are ignored. */
