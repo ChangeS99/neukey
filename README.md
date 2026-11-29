@@ -44,6 +44,77 @@ Open `http://localhost:3000` (or your configured domain) and create your account
 > - Route a separate API domain (e.g. `api.neukey.example.com`) to `backend:4000` (or `127.0.0.1:4000`), and disable response buffering (e.g. `proxy_buffering off;` in Nginx) so SSE streaming works cleanly.
 > - Set `VITE_API_URL` to the API domain and `CORS_ORIGIN` to the app domain in `.env`, then rebuild `app` (`docker compose up -d --build`).
 
+### Reverse Proxy (Nginx)
+
+1. Point both DNS records (`neukey.example.com` and `api.neukey.example.com`) to your server, and set `.env`:
+
+```dotenv
+VITE_API_URL=https://api.neukey.example.com
+CORS_ORIGIN=https://neukey.example.com
+```
+
+2. Create an Nginx config (e.g. `/etc/nginx/sites-available/neukey.conf`):
+
+```nginx
+server {
+    listen 80;
+    listen [::]:80;
+    server_name neukey.example.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name api.neukey.example.com;
+
+    client_max_body_size 4m;
+
+    location / {
+        proxy_pass http://127.0.0.1:4000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+
+        # Required for SSE streaming (Teach, Expand, Flashcard generation)
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 180s;
+        proxy_send_timeout 180s;
+    }
+}
+```
+
+3. Enable the site, issue TLS certificates with Certbot, and rebuild `app`:
+
+```bash
+sudo ln -s /etc/nginx/sites-available/neukey.conf /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d neukey.example.com -d api.neukey.example.com
+docker compose up -d --build
+```
+
+### Updating & Backups
+
+```bash
+# Update to latest
+git pull && docker compose up -d --build
+
+# Back up PostgreSQL
+docker exec neukey-postgres pg_dump -U neukey neukey > neukey-backup.sql
+```
+
 ## Quickstart (Local Development)
 
 ### Prerequisites
@@ -83,7 +154,22 @@ bun run dev
 
 Open `http://localhost:3000` and create your account. The **first user to sign up** becomes the workspace admin and can configure AI providers and web search in **Settings**.
 
-## Environment Variables (`backend/.env`)
+## Environment Variables
+
+### Docker Compose (root `.env`)
+
+In addition to the backend variables below, the root `.env` accepts:
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `POSTGRES_USER` | `neukey` | PostgreSQL username (change before first boot) |
+| `POSTGRES_PASSWORD` | `neukey` | PostgreSQL password (change before first boot) |
+| `POSTGRES_DB` | `neukey` | PostgreSQL database name |
+| `APP_PORT` | `3000` | Host port mapped to the frontend container |
+| `BACKEND_PORT` | `4000` | Host port mapped to the backend container |
+| `VITE_API_URL` | `http://localhost:4000` | Browser-accessible backend URL baked into `app` at build time |
+
+### Backend (`backend/.env` or root `.env`)
 
 | Variable | Default | Description |
 | --- | --- | --- |
