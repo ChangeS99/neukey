@@ -1,6 +1,6 @@
 # Neukey
 
-An open-source, self-hostable study workspace combining an interactive **knowledge map**, **rich-text notes**, an **AI Socratic tutor**, and **FSRS-scheduled flashcards**.
+A self-hostable study workspace combining an interactive **knowledge map**, **rich-text notes**, an **AI Socratic tutor**, and **FSRS-scheduled flashcards**.
 
 > [!NOTE]
 > **Disclaimer:** This is a vibecoded project (built primarily with AI-assisted coding). Expect rough edges and breaking changes—review the code and configuration before relying on it in production.

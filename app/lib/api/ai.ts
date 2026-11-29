@@ -1,7 +1,7 @@
 import { api } from "./client";
 import { unwrap } from "./envelope";
 
-export type AiProviderKind = "openai" | "anthropic" | "gemini" | "compatible";
+export type AiProviderKind = "openai" | "anthropic" | "gemini" | "opencode" | "opencode_go" | "compatible";
 
 export type AiOperation = "default" | "tutor" | "outline" | "expand" | "record" | "checkpoint" | "review" | "note" | "flashcards" | "factcheck";
 

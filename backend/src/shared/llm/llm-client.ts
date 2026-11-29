@@ -18,6 +18,8 @@ export type AiOperation = (typeof AI_OPERATIONS)[number];
 export type LlmRequest = {
   /** The user whose provider and models answer this call. */
   userId: string;
+  /** Optional stable session identifier (used by providers like OpenCode Go for routing/caching). */
+  sessionId?: string;
   system: string;
   messages: LlmMessage[];
   signal?: AbortSignal;

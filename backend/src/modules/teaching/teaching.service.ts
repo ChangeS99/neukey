@@ -735,7 +735,7 @@ export class TeachingService {
     };
 
     try {
-      for await (const chunk of this.llm.stream({ userId, system, messages, signal, onUsage: (u) => { usage = u; } })) {
+      for await (const chunk of this.llm.stream({ userId, sessionId, system, messages, signal, onUsage: (u) => { usage = u; } })) {
         if (signal.aborted) break;
         const visible = control.push(chunk);
         if (visible) {
