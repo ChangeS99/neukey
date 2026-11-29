@@ -99,12 +99,18 @@ export const createKeyPointTreeDto = z
   });
 export type CreateKeyPointTreeDto = z.infer<typeof createKeyPointTreeDto>;
 
-/** The model's reply. Lenient: a missing description or children list becomes empty. */
+/** The model's reply. Lenient: null/missing description or children become empty; malformed items are dropped. */
 const llmItem: z.ZodType<GeneratedKeyPoint> = z.lazy(() =>
   z.object({
     title: z.string(),
-    description: z.string().default(""),
-    children: z.array(llmItem).default([]),
+    description: z
+      .string()
+      .nullish()
+      .transform((v) => v ?? ""),
+    children: z
+      .array(llmItem.catch(null as unknown as GeneratedKeyPoint))
+      .nullish()
+      .transform((list) => (list ?? []).filter((x): x is GeneratedKeyPoint => x !== null)),
   }),
 );
 /**
@@ -127,4 +133,13 @@ const llmDepth: z.ZodType<ExpandDepth> = z
   });
 export type ExpandDepth = { verdict: "expand" | "basic"; reason: string; suggestedDescription?: string };
 
-export const llmTreeReply = z.object({ items: z.array(llmItem).default([]), depth: llmDepth.optional().catch(undefined) });
+export const llmTreeReply = z.preprocess(
+  (raw) => (Array.isArray(raw) ? { items: raw } : raw),
+  z.object({
+    items: z
+      .array(llmItem.catch(null as unknown as GeneratedKeyPoint))
+      .nullish()
+      .transform((list) => (list ?? []).filter((x): x is GeneratedKeyPoint => x !== null)),
+    depth: llmDepth.optional().catch(undefined),
+  }),
+);

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
-import { collectJsonOrText } from "./json";
+import { collectJsonOrText, parseJsonReply } from "./json";
 import type { LlmClient, LlmRequest } from "./llm-client";
 
 const schema = z.object({ n: z.number() });
@@ -51,5 +51,48 @@ describe("collectJsonOrText", () => {
       },
     };
     await expect(collectJsonOrText(llm, request, schema)).rejects.toThrow("network down");
+  });
+
+  test("does not include an empty assistant message when the first reply is blank", async () => {
+    const { llm, requests } = fakeLlm(["   ", '{"n":3}']);
+    expect(await collectJsonOrText(llm, request, schema)).toEqual({ ok: true, value: { n: 3 } });
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.messages).toHaveLength(2);
+  });
+});
+
+describe("parseJsonReply", () => {
+  const treeSchema = z.object({
+    items: z.array(z.object({ title: z.string(), description: z.string().default("") })),
+  });
+
+  test("extracts fenced JSON even when surrounding prose contains braces", () => {
+    const reply = 'Here is the outline {draft} for you:\n```json\n{"items":[{"title":"Basics"}]}\n```\nHope {this} helps!';
+    expect(parseJsonReply(reply, treeSchema)).toEqual({ items: [{ title: "Basics", description: "" }] });
+  });
+
+  test("repairs trailing commas in objects and arrays", () => {
+    const reply = '{"items":[{"title":"A","description":"Desc",},],}';
+    expect(parseJsonReply(reply, treeSchema)).toEqual({ items: [{ title: "A", description: "Desc" }] });
+  });
+
+  test("recovers truncated JSON mid-string", () => {
+    const reply = '{"items":[{"title":"A","description":"Done"},{"title":"B","description":"Half';
+    expect(parseJsonReply(reply, treeSchema)).toEqual({
+      items: [
+        { title: "A", description: "Done" },
+        { title: "B", description: "Half" },
+      ],
+    });
+  });
+
+  test("recovers truncated JSON with a dangling key", () => {
+    const reply = '{"items":[{"title":"A","description":"Done"},{"title":"B","desc';
+    expect(parseJsonReply(reply, treeSchema)).toEqual({
+      items: [
+        { title: "A", description: "Done" },
+        { title: "B", description: "" },
+      ],
+    });
   });
 });

@@ -64,4 +64,17 @@ describe("llmTreeReply depth", () => {
     expect(llmTreeReply.parse({ items: [], depth: { verdict: "maybe" } }).depth).toEqual({ verdict: "expand", reason: "" });
     expect(llmTreeReply.parse({ items: [], depth: "nope" }).depth).toBeUndefined();
   });
+
+  test("accepts a top-level array, null fields, and drops malformed items", async () => {
+    const { llmTreeReply } = await import("./key-points.dto");
+    const parsed = llmTreeReply.parse([
+      { title: "Valid", description: null, children: null },
+      { description: "Missing title" },
+      { title: "With child", children: [{ title: "Good child" }, { title: 42 }] },
+    ]);
+    expect(parsed.items).toEqual([
+      { title: "Valid", description: "", children: [] },
+      { title: "With child", description: "", children: [{ title: "Good child", description: "", children: [] }] },
+    ]);
+  });
 });
