@@ -106,7 +106,7 @@ Key point page: breadcrumb of ancestors, a meta line, and full-width tabs (Notes
 
 ## Frontend and API wiring
 
-- `vite.config.ts` proxies `/api` to the backend (`API_URL`, default `http://localhost:4000`), so the browser is same-origin.
+- `lib/api/config.ts` reads `VITE_API_URL` (default `http://localhost:4000`), so the browser calls the backend directly via CORS (`CORS_ORIGIN` in `backend/.env`).
 - `pages/+config.ts` sets `ssr: false`: data needs the user's token, which lives in the browser (`lib/stores/session.ts`, localStorage), so the server can't prefetch it.
 - `lib/api/` holds everything that talks to the backend, one file per entity (`auth`, `subjects`, `key-points`, `notes`, `tutor`), each with its response types (`ApiSubjectSummary`, `ApiKeyPoint`, `Note`, `ChatThread`, ...) and a small object of request functions (`subjectsApi.list()`, `notesApi.save(...)`). Hooks call those and never build URLs. `envelope.ts` has `ApiResponse`, `unwrap` and `errorMessage`; `index.ts` re-exports all. `client.ts` is the ky client: it adds the Bearer token, and on a 401 refreshes once (shared by concurrent requests) and replays the request; a failed refresh signs the user out. `pages/+Layout.tsx` shows `AuthForm` without a session and clears the query cache when the user changes. Auth extras: `account.ts` (`accountApi.me/logoutAll/changePassword`), session has `expiresAt` for proactive refresh, `useSessionBootstrap` validates a stored session via `/auth/me` once per load, and `components/Modal.tsx` is the shared dialog shell on shadcn `ui/dialog`.
 - Subjects list returns summaries (key point and note counts, top topics); `GET /key-points/recent` feeds "Recently edited" and the resume card.

@@ -30,14 +30,19 @@ The fastest way to self-host Neukey (PostgreSQL + Backend + Frontend) is with Do
 cp .env.example .env
 # Edit .env and set strong random values for JWT_SECRET and AI_KEY_SECRET:
 #   openssl rand -base64 48
-# If hosting on a domain or custom APP_PORT, also set CORS_ORIGIN (e.g. https://neukey.example.com,http://localhost:3000)
+# If hosting on a domain or custom port, also set:
+#   VITE_API_URL=https://api.neukey.example.com
+#   CORS_ORIGIN=https://neukey.example.com
 docker compose up -d --build
 ```
 
 Open `http://localhost:3000` (or your configured domain) and create your account. Keep `ALLOW_SIGNUPS=true` for this first startup—registrations are blocked unconditionally when `ALLOW_SIGNUPS=false`, even if no users exist yet. The **first user to sign up** becomes the workspace admin and can configure AI providers and web search in **Settings**. Once your account is created, set `ALLOW_SIGNUPS=false` in `.env` and run `docker compose up -d` to recreate `backend` with registrations disabled.
 
 > [!TIP]
-> Only `app` exposes a host port (`APP_PORT`, default `3000`); `backend` and `postgres` stay internal to the Docker network, and `app` proxies `/api/*` to `http://backend:4000`. If you place a reverse proxy (Nginx, Caddy, Traefik) in front of Neukey, forward all traffic to `app:3000`.
+> `app` (`APP_PORT`, default `3000`) and `backend` (`BACKEND_PORT`, default `4000`) are exposed as separate services, while `postgres` stays internal to the Docker network. The browser calls `VITE_API_URL` directly (baked into `app` at build time). If you put a reverse proxy (Nginx, Caddy, Traefik) in front of Neukey:
+> - Route your app domain (e.g. `neukey.example.com`) to `app:3000` (or `127.0.0.1:3000`).
+> - Route a separate API domain (e.g. `api.neukey.example.com`) to `backend:4000` (or `127.0.0.1:4000`), and disable response buffering (e.g. `proxy_buffering off;` in Nginx) so SSE streaming works cleanly.
+> - Set `VITE_API_URL` to the API domain and `CORS_ORIGIN` to the app domain in `.env`, then rebuild `app` (`docker compose up -d --build`).
 
 ## Quickstart (Local Development)
 
@@ -71,6 +76,7 @@ The API server runs at `http://localhost:4000` (health check: `GET /health`).
 
 ```bash
 cd app
+# Optional: cp .env.example .env  (only needed if the backend isn't at http://localhost:4000)
 bun install
 bun run dev
 ```

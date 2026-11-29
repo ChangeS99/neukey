@@ -1,5 +1,6 @@
 import ky from "ky";
 import { useSessionStore, type Session } from "../stores/session";
+import { API_PREFIX } from "./config";
 import { unwrap } from "./envelope";
 
 export type ApiUser = { id: string; email: string; isAdmin: boolean; createdAt: string };
@@ -15,12 +16,12 @@ export type AuthResponse = {
 // Auth calls use plain ky: they must not carry the access token or trigger a refresh.
 export const authApi = {
   login: (email: string, password: string) =>
-    unwrap<AuthResponse>(ky.post("/api/auth/login", { json: { email, password }, retry: 0 })),
+    unwrap<AuthResponse>(ky.post(`${API_PREFIX}/auth/login`, { json: { email, password }, retry: 0 })),
   register: (email: string, password: string) =>
-    unwrap<AuthResponse>(ky.post("/api/auth/register", { json: { email, password }, retry: 0 })),
+    unwrap<AuthResponse>(ky.post(`${API_PREFIX}/auth/register`, { json: { email, password }, retry: 0 })),
   refresh: (refreshToken: string) =>
-    unwrap<AuthResponse>(ky.post("/api/auth/refresh", { json: { refreshToken }, retry: 0 })),
-  logout: (refreshToken: string) => ky.post("/api/auth/logout", { json: { refreshToken }, retry: 0 }),
+    unwrap<AuthResponse>(ky.post(`${API_PREFIX}/auth/refresh`, { json: { refreshToken }, retry: 0 })),
+  logout: (refreshToken: string) => ky.post(`${API_PREFIX}/auth/logout`, { json: { refreshToken }, retry: 0 }),
 };
 
 /** Builds the stored session from an auth response, stamping when the access token expires. */

@@ -54,7 +54,7 @@ export function createApp(container: AwilixContainer<Cradle>) {
       origin: env.CORS_ORIGIN.split(",")
         .map((o) => o.trim())
         .filter(Boolean),
-      allowHeaders: ["Authorization", "Content-Type", "X-Request-Id"],
+      allowHeaders: ["Authorization", "Content-Type", "X-Request-Id", "X-Retried"],
       allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     }),
   );

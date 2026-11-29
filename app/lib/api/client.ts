@@ -1,9 +1,16 @@
 import ky from "ky";
 import { useSessionStore } from "../stores/session";
 import { authApi, toSession } from "./auth";
+import { API_PREFIX } from "./config";
 
 /** Public auth endpoints: never carry the access token and never trigger a refresh. */
-const PUBLIC_AUTH_PATHS = new Set(["/api/auth/login", "/api/auth/register", "/api/auth/refresh", "/api/auth/logout"]);
+const apiPrefixPath = new URL(API_PREFIX, "http://localhost").pathname.replace(/\/+$/, "");
+const PUBLIC_AUTH_PATHS = new Set([
+  `${apiPrefixPath}/auth/login`,
+  `${apiPrefixPath}/auth/register`,
+  `${apiPrefixPath}/auth/refresh`,
+  `${apiPrefixPath}/auth/logout`,
+]);
 const isAuthPath = (url: string) => PUBLIC_AUTH_PATHS.has(new URL(url, location.origin).pathname);
 
 let refreshing: Promise<boolean> | null = null;
@@ -29,7 +36,7 @@ export function refreshSession(): Promise<boolean> {
 
 /** Shared HTTP client: adds the access token and refreshes it once when the server answers 401. */
 export const api = ky.create({
-  prefix: "/api",
+  prefix: API_PREFIX,
   timeout: 15_000,
   retry: { limit: 2 },
   hooks: {
