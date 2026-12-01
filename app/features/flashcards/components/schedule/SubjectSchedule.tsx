@@ -223,7 +223,10 @@ function ScheduleBody({ subjectId, schedule }: { subjectId: string; schedule: Fl
               ? "All of them can start today."
               : schedule.newToday === 0
                 ? "Today's limit of new cards is used up; more unlock tomorrow."
-                : `${schedule.newToday} can start today; the rest unlock over the coming days.`}
+                : `${schedule.newToday} can start today; the rest unlock over the coming days.`}{" "}
+            <a href="/settings#study-goals" className="underline hover:text-foreground">
+              Adjust daily goal
+            </a>
           </p>
           <ul className="flex flex-col gap-1.5">
             {schedule.newByKp.map((k) => (

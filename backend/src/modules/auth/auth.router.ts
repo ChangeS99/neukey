@@ -19,6 +19,7 @@ export class AuthRouter {
       .post("/refresh", this.controller.refresh)
       .post("/logout", this.controller.logout)
       .get("/me", this.guard, this.controller.me)
+      .patch("/preferences", this.guard, this.controller.updatePreferences)
       .get("/sessions", this.guard, this.controller.sessions)
       .delete("/sessions/:id", this.guard, this.controller.revokeSession)
       .post("/logout-all", this.guard, this.controller.logoutAll)

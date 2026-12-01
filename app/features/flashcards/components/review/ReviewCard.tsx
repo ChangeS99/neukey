@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import type { CardResponse, GradeResult, QueueItem, Rating, ReviewResult, Segment } from "@/lib/api/flashcards";
@@ -15,6 +15,15 @@ const RATINGS: { rating: Rating; label: string }[] = [
 ];
 
 const MAX_DURATION_MS = 3_600_000;
+
+function shuffledIndices(length: number): number[] {
+  const arr = Array.from({ length }, (_, i) => i);
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j]!, arr[i]!];
+  }
+  return arr;
+}
 
 type NextDueKey = keyof QueueItem["nextDue"];
 
@@ -34,6 +43,12 @@ export function ReviewCard({ item, onAnswered }: Props) {
   const [answers, setAnswers] = useState<string[]>(() => Array.from({ length: render.blanks }, () => ""));
   const [selectedChoice, setSelectedChoice] = useState<number | null>(null);
   const [grade, setGrade] = useState<GradeResult | null>(null);
+  // Shuffle choice display order once per card while keeping original indices for server grading.
+  const choiceOrder = useMemo(
+    () => (isChoice ? shuffledIndices(render.choices?.length ?? 0) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [item.cardId, isChoice, render.choices?.length],
+  );
   const check = useCheckAnswer();
   const review = useReviewCard();
   const busy = check.isPending || review.isPending;
@@ -90,10 +105,11 @@ export function ReviewCard({ item, onAnswered }: Props) {
       if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
       const onControl = !!target?.closest("button, a");
       if (isChoice && phase === "question" && /^[1-6]$/.test(e.key)) {
-        const idx = Number(e.key) - 1;
-        if (render.choices && idx < render.choices.length) {
+        const displayIdx = Number(e.key) - 1;
+        const origIdx = choiceOrder[displayIdx];
+        if (origIdx !== undefined) {
           e.preventDefault();
-          void onPickChoice(idx);
+          void onPickChoice(origIdx);
         }
         return;
       }
@@ -151,16 +167,17 @@ export function ReviewCard({ item, onAnswered }: Props) {
         <div className="flex flex-col gap-5">
           <QuestionText segments={render.question} />
           <div className="flex flex-col gap-2" role="group" aria-label="Choices">
-            {(render.choices ?? []).map((choice, idx) => {
-              const picked = selectedChoice === idx;
-              const isCorrect = render.answerIndex === idx;
+            {choiceOrder.map((origIdx, displayIdx) => {
+              const choice = render.choices?.[origIdx] ?? "";
+              const picked = selectedChoice === origIdx;
+              const isCorrect = render.answerIndex === origIdx;
               const checked = phase === "checked";
               return (
                 <button
-                  key={idx}
+                  key={origIdx}
                   type="button"
                   disabled={busy || checked}
-                  onClick={() => void onPickChoice(idx)}
+                  onClick={() => void onPickChoice(origIdx)}
                   className={cn(
                     "flex items-center gap-3 rounded-lg border px-4 py-3 text-left text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default",
                     !checked && "hover:bg-accent",
@@ -170,7 +187,7 @@ export function ReviewCard({ item, onAnswered }: Props) {
                   )}
                 >
                   <kbd className="inline-flex size-6 shrink-0 items-center justify-center rounded border bg-background text-xs font-medium text-muted-foreground">
-                    {idx + 1}
+                    {displayIdx + 1}
                   </kbd>
                   <FlashcardRichText text={choice} className="min-w-0 flex-1" />
                 </button>

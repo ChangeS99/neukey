@@ -1,5 +1,6 @@
 import type { Cradle } from "@/container/cradle";
 import { ConflictError, NotFoundError } from "@/shared/errors";
+import type { AuthRepository } from "../auth/auth.repository";
 import type { KeyPointsRepository } from "../key-points/key-points.repository";
 import type { SubjectsRepository } from "../subjects/subjects.repository";
 import type { CardState, CardSummary, CheckBody, CountsView, Flashcard, FlashcardBody, FlashcardExportFormat, QueueItem, QueueQuery, QueueView, ReviewBody, ReviewResult, ScheduleCard, ScheduleView, StatsView } from "./flashcards.dto";
@@ -12,7 +13,6 @@ import { reviveCard, stateNumber, type FsrsCard, type FsrsGrade, type FsrsSchedu
 import type { CardResponse, FlashcardType, GradeContext, GradeResult } from "./types/plugin";
 import { pluginFor } from "./types/registry";
 
-const NEW_CARDS_PER_DAY = 20;
 const SCHEDULE_LIMIT = 2000;
 const LABEL_MAX = 140;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -71,17 +71,20 @@ export class FlashcardsService {
   private readonly keyPoints: KeyPointsRepository;
   private readonly subjects: SubjectsRepository;
   private readonly scheduler: FsrsScheduler;
+  private readonly auth: AuthRepository;
 
   constructor({
     flashcardsRepository,
     keyPointsRepository,
     subjectsRepository,
     fsrsScheduler,
-  }: Pick<Cradle, "flashcardsRepository" | "keyPointsRepository" | "subjectsRepository" | "fsrsScheduler">) {
+    authRepository,
+  }: Pick<Cradle, "flashcardsRepository" | "keyPointsRepository" | "subjectsRepository" | "fsrsScheduler" | "authRepository">) {
     this.repo = flashcardsRepository;
     this.keyPoints = keyPointsRepository;
     this.subjects = subjectsRepository;
     this.scheduler = fsrsScheduler;
+    this.auth = authRepository;
   }
 
   async listByKp(userId: string, kpId: string): Promise<Flashcard[]> {
@@ -188,7 +191,7 @@ export class FlashcardsService {
     await this.requireSubject(userId, subjectId);
     const now = new Date();
     const rows = await this.repo.countsBySubject(userId, subjectId, now);
-    const remaining = Math.max(0, NEW_CARDS_PER_DAY - (await this.introducedSince(userId, now)));
+    const remaining = await this.remainingNewToday(userId, now);
     const byKp: CountsView["byKp"] = {};
     let total = 0;
     let due = 0;
@@ -199,7 +202,7 @@ export class FlashcardsService {
       due += row.due;
       available += row.newAvailable;
     }
-    return { due, new: Math.min(available, remaining), total, byKp };
+    return { due, new: remaining === null ? available : Math.min(available, remaining), total, byKp };
   }
 
   /** Scheduled cards of the subject for the reviews page, plus new cards waiting per key point. */
@@ -227,8 +230,13 @@ export class FlashcardsService {
       });
     }
     const waiting = [...fresh.values()].reduce((n, k) => n + k.count, 0);
-    const remaining = Math.max(0, NEW_CARDS_PER_DAY - (await this.introducedSince(userId, now)));
-    return { cards, newByKp: [...fresh.values()], newToday: Math.min(waiting, remaining), truncated };
+    const remaining = await this.remainingNewToday(userId, now);
+    return {
+      cards,
+      newByKp: [...fresh.values()],
+      newToday: remaining === null ? waiting : Math.min(waiting, remaining),
+      truncated,
+    };
   }
 
   /** Review history, card maturity and the coming workload of one subject, in the learner's time zone. */
@@ -286,16 +294,17 @@ export class FlashcardsService {
     }
     const scope: QueueScope = { userId, subjectId: query.subjectId, kpIds };
     const now = new Date();
-    const remainingNew = Math.max(0, NEW_CARDS_PER_DAY - (await this.introducedSince(userId, now)));
+    const remainingNew = await this.remainingNewToday(userId, now);
     const mode = query.mode;
     const dueRows =
       mode === "ahead" ? await this.repo.queueAhead(scope, now, query.limit) : mode === "new" ? [] : await this.repo.queueDue(scope, now, query.limit);
     const room = query.limit - dueRows.length;
     const wantsNew = mode === "all" || mode === "new";
-    const newRows = wantsNew && room > 0 && remainingNew > 0 ? await this.repo.queueNew(scope, Math.min(room, remainingNew)) : [];
+    const newLimit = remainingNew === null ? room : Math.min(room, remainingNew);
+    const newRows = wantsNew && newLimit > 0 ? await this.repo.queueNew(scope, newLimit) : [];
     const [dueCount, newAvailable] = await Promise.all([this.repo.countDue(scope, now), this.repo.countNew(scope)]);
     const items = await Promise.all([...dueRows, ...newRows].map((row) => this.toQueueItem(row, now)));
-    return { items, dueCount, newCount: Math.min(newAvailable, remainingNew) };
+    return { items, dueCount, newCount: remainingNew === null ? newAvailable : Math.min(newAvailable, remainingNew) };
   }
 
   /** Grades a typed answer without saving anything. */
@@ -307,7 +316,8 @@ export class FlashcardsService {
   async review(userId: string, cardId: string, body: ReviewBody): Promise<ReviewResult> {
     const row = await this.requireCard(userId, cardId);
     const now = new Date();
-    if (row.card.state === 0 && (await this.introducedSince(userId, now)) >= NEW_CARDS_PER_DAY) {
+    const remainingNew = await this.remainingNewToday(userId, now);
+    if (row.card.state === 0 && remainingNew !== null && remainingNew <= 0) {
       throw new ConflictError("Daily new-card limit reached");
     }
     const result = this.gradeFor(row, body.response, { durationMs: body.durationMs, easy: body.easy ?? false });
@@ -397,6 +407,12 @@ export class FlashcardsService {
       render: pluginFor(row.flashcard.type).render(row.flashcard.content, row.card.key),
       nextDue: { "1": iso(preview["1"]), "2": iso(preview["2"]), "3": iso(preview["3"]), "4": iso(preview["4"]) },
     };
+  }
+
+  private async remainingNewToday(userId: string, now: Date): Promise<number | null> {
+    const goal = await this.auth.getDailyNewCardGoal(userId);
+    if (goal === null) return null;
+    return Math.max(0, goal - (await this.introducedSince(userId, now)));
   }
 
   private introducedSince(userId: string, now: Date): Promise<number> {

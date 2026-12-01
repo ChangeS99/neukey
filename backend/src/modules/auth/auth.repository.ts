@@ -18,6 +18,8 @@ export interface AuthRepository {
   /** The admin's id, or null before anyone has signed up. */
   findAdminId(): Promise<string | null>;
   updatePasswordHash(userId: string, passwordHash: string): Promise<void>;
+  getDailyNewCardGoal(userId: string): Promise<number | null>;
+  updatePreferences(userId: string, input: { dailyNewCardGoal: number | null }): Promise<User | null>;
 
   insertRefreshToken(
     input: { userId: string; familyId: string; tokenHash: string; expiresAt: Date; sessionCreatedAt: Date } & SessionMetadata,

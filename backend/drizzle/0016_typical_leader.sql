@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "daily_new_card_goal" integer;

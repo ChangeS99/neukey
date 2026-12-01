@@ -3,7 +3,13 @@ import { useSessionStore, type Session } from "../stores/session";
 import { API_PREFIX } from "./config";
 import { unwrap } from "./envelope";
 
-export type ApiUser = { id: string; email: string; isAdmin: boolean; createdAt: string };
+export type ApiUser = {
+  id: string;
+  email: string;
+  isAdmin: boolean;
+  dailyNewCardGoal: number | null;
+  createdAt: string;
+};
 
 export type AuthResponse = {
   user: ApiUser;

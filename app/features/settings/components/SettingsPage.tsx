@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
-import { Cpu, Globe, Laptop } from "lucide-react";
+import { Cpu, Globe, Laptop, Target } from "lucide-react";
 import { ModelsSettings } from "@/features/ai/components/ModelsSettings";
 import { ActiveSessionsSection } from "@/features/auth/components/ActiveSessionsSection";
 import { WebSearchSettings } from "@/features/web-search/components/WebSearchSettings";
 import { useSessionStore } from "@/lib/stores/session";
 import { cn } from "@/lib/utils";
+import { StudyGoalsSettings } from "./StudyGoalsSettings";
 
 /** Settings sections, in menu order. Add new sections here. The id is the URL hash, e.g. /settings#models. */
 const SECTIONS = [
   { id: "models", label: "Models", icon: Cpu, Component: ModelsSettings, adminOnly: true },
   { id: "web-search", label: "Web search", icon: Globe, Component: WebSearchSettings, adminOnly: true },
+  { id: "study-goals", label: "Study goals", icon: Target, Component: StudyGoalsSettings, adminOnly: false },
   { id: "devices", label: "Active devices", icon: Laptop, Component: ActiveSessionsSection, adminOnly: false },
 ] as const;
 

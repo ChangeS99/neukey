@@ -28,9 +28,38 @@ export class DrizzleAuthRepository implements AuthRepository {
 
   async findUserById(id: string): Promise<User | null> {
     const [row] = await this.db
-      .select({ id: users.id, email: users.email, isAdmin: users.isAdmin, createdAt: users.createdAt })
+      .select({
+        id: users.id,
+        email: users.email,
+        isAdmin: users.isAdmin,
+        dailyNewCardGoal: users.dailyNewCardGoal,
+        createdAt: users.createdAt,
+      })
       .from(users)
       .where(eq(users.id, id));
+    return row ?? null;
+  }
+
+  async getDailyNewCardGoal(userId: string): Promise<number | null> {
+    const [row] = await this.db
+      .select({ dailyNewCardGoal: users.dailyNewCardGoal })
+      .from(users)
+      .where(eq(users.id, userId));
+    return row?.dailyNewCardGoal ?? null;
+  }
+
+  async updatePreferences(userId: string, input: { dailyNewCardGoal: number | null }): Promise<User | null> {
+    const [row] = await this.db
+      .update(users)
+      .set({ dailyNewCardGoal: input.dailyNewCardGoal })
+      .where(eq(users.id, userId))
+      .returning({
+        id: users.id,
+        email: users.email,
+        isAdmin: users.isAdmin,
+        dailyNewCardGoal: users.dailyNewCardGoal,
+        createdAt: users.createdAt,
+      });
     return row ?? null;
   }
 
@@ -43,7 +72,13 @@ export class DrizzleAuthRepository implements AuthRepository {
         .insert(users)
         .values({ ...input, isAdmin: !existing })
         .onConflictDoNothing({ target: users.email })
-        .returning({ id: users.id, email: users.email, isAdmin: users.isAdmin, createdAt: users.createdAt });
+        .returning({
+          id: users.id,
+          email: users.email,
+          isAdmin: users.isAdmin,
+          dailyNewCardGoal: users.dailyNewCardGoal,
+          createdAt: users.createdAt,
+        });
       return row ?? null;
     });
   }

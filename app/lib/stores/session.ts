@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 /** `isAdmin` is missing on sessions stored before it existed, until the next check of the stored user. */
-export type SessionUser = { id: string; email: string; isAdmin?: boolean };
+export type SessionUser = { id: string; email: string; isAdmin?: boolean; dailyNewCardGoal?: number | null };
 export type Session = {
   user: SessionUser;
   accessToken: string;

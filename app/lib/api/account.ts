@@ -25,4 +25,6 @@ export const accountApi = {
   revokeSession: (id: string) => unwrap<null>(api.delete(`auth/sessions/${id}`)),
   logoutAll: () => unwrap<null>(api.post("auth/logout-all")),
   changePassword: (input: ChangePasswordInput) => unwrap<null>(api.post("auth/change-password", { json: input })),
+  updatePreferences: (input: { dailyNewCardGoal: number | null }) =>
+    unwrap<ApiUser>(api.patch("auth/preferences", { json: input })),
 };

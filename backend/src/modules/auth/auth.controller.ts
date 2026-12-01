@@ -2,7 +2,7 @@ import { ok, created } from "@/shared/http/response";
 import type { Cradle } from "@/container/cradle";
 import type { AppContext } from "@/shared/http/app-env";
 import { jsonBody, uuidParam } from "@/shared/http/params";
-import { changePasswordDto, credentialsDto, refreshDto, registerDto, type SessionMetadata } from "./auth.dto";
+import { changePasswordDto, credentialsDto, refreshDto, registerDto, updatePreferencesDto, type SessionMetadata } from "./auth.dto";
 import type { AuthService } from "./auth.service";
 
 function sessionMeta(c: AppContext): SessionMetadata {
@@ -36,6 +36,11 @@ export class AuthController {
   };
 
   me = async (c: AppContext) => ok(c, await this.service.me(c.get("userId")));
+
+  updatePreferences = async (c: AppContext) =>
+    ok(c, await this.service.updatePreferences(c.get("userId"), await jsonBody(c, updatePreferencesDto)), {
+      message: "Study goals saved",
+    });
 
   sessions = async (c: AppContext) =>
     ok(c, await this.service.listSessions(c.get("userId"), c.get("sessionFamilyId")));

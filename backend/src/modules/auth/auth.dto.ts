@@ -23,7 +23,12 @@ export const changePasswordDto = z.object({
 });
 export type ChangePasswordDto = z.infer<typeof changePasswordDto>;
 
-export type User = { id: string; email: string; isAdmin: boolean; createdAt: Date };
+export const updatePreferencesDto = z.object({
+  dailyNewCardGoal: z.number().int().min(1).max(500).nullable(),
+});
+export type UpdatePreferencesDto = z.infer<typeof updatePreferencesDto>;
+
+export type User = { id: string; email: string; isAdmin: boolean; dailyNewCardGoal: number | null; createdAt: Date };
 export type UserWithHash = User & { passwordHash: string };
 
 export type SessionMetadata = {

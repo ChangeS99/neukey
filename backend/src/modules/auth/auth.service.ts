@@ -10,7 +10,7 @@ import {
   UnauthorizedError,
 } from "@/shared/errors";
 import type { AuthRepository } from "./auth.repository";
-import type { ActiveSession, AuthResult, ChangePasswordDto, CredentialsDto, SessionMetadata, User } from "./auth.dto";
+import type { ActiveSession, AuthResult, ChangePasswordDto, CredentialsDto, SessionMetadata, UpdatePreferencesDto, User } from "./auth.dto";
 import { TokenService } from "./token.service";
 
 const EMPTY_META: SessionMetadata = { userAgent: null, ipAddress: null };
@@ -111,6 +111,12 @@ export class AuthService {
 
   async me(userId: string): Promise<User> {
     const user = await this.repo.findUserById(userId);
+    if (!user) throw new UnauthorizedError("Account no longer exists");
+    return user;
+  }
+
+  async updatePreferences(userId: string, input: UpdatePreferencesDto): Promise<User> {
+    const user = await this.repo.updatePreferences(userId, input);
     if (!user) throw new UnauthorizedError("Account no longer exists");
     return user;
   }

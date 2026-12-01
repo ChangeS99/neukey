@@ -113,6 +113,13 @@
       "when": 1795681277565,
       "tag": "0015_mushy_strong_guy",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796147784505,
+      "tag": "0016_typical_leader",
+      "breakpoints": true
     }
   ]
 }
