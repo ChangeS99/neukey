@@ -249,7 +249,7 @@ export class FlashcardGenerator {
     });
     const steps = collectJsonSteps(
       this.llm,
-      { userId: plan.userId, system, messages: [{ role: "user", content: user }], maxTokens: 4000, json: { kind: "flashcards" }, signal },
+      { userId: plan.userId, system, messages: [{ role: "user", content: user }], maxTokens: 8000, json: { kind: "flashcards" }, signal },
       llmFlashcardsSchema,
     );
     let reply: { cards: RawCard[] } | undefined;

@@ -13,7 +13,7 @@ import type {
 } from "@/lib/api/flashcards";
 import { cn } from "@/lib/utils";
 import { useNotes } from "@/features/notes/hooks/use-notes";
-import { useCreateFlashcard, useCreateFlashcardsBulk, useGenerateFlashcards } from "../hooks/use-flashcards";
+import { useCreateFlashcard, useCreateFlashcardsBulk, useGenerateFlashcards, useKpFlashcards } from "../hooks/use-flashcards";
 import { CLOZE_GAP_RE, FLASHCARD_TYPE_OPTIONS, asRecord, typeLabel } from "../utility/flashcard-types";
 import { FlashcardEditor } from "./FlashcardEditor";
 import { FlashcardRichText } from "./FlashcardRichText";
@@ -44,6 +44,8 @@ export function FlashcardGenerator({ kpId, onClose }: Props) {
   const createOne = useCreateFlashcard(kpId);
   const createAll = useCreateFlashcardsBulk(kpId);
   const notes = useNotes(kpId);
+  const { data: existingFlashcards } = useKpFlashcards(kpId);
+  const existingCount = existingFlashcards?.length ?? 0;
   const [sources, setSources] = useState<Record<SourceKey, boolean>>({ notes: true, records: true, subPoints: false });
   // Notes the learner unticked. Tracking the excluded ones keeps new notes ticked by default.
   const [skippedNotes, setSkippedNotes] = useState<Set<string>>(() => new Set());
@@ -261,6 +263,11 @@ export function FlashcardGenerator({ kpId, onClose }: Props) {
               skipped={skippedNotes}
               onChange={setSkippedNotes}
             />
+          )}
+          {existingCount > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Aware of {existingCount} existing {existingCount === 1 ? "flashcard" : "flashcards"} in this key point — duplicates will be avoided.
+            </p>
           )}
         </fieldset>
 
