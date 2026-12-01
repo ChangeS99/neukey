@@ -1,8 +1,8 @@
 import { ok, created } from "@/shared/http/response";
 import type { Cradle } from "@/container/cradle";
 import type { AppContext } from "@/shared/http/app-env";
-import { jsonBody, uuidParam } from "@/shared/http/params";
-import { createNoteDto, listNotesQuery, searchNotesQuery, updateNoteDto } from "./notes.dto";
+import { jsonBody, queryParams, uuidParam } from "@/shared/http/params";
+import { createNoteDto, exportNotesQueryDto, listNotesQuery, searchNotesQuery, updateNoteDto } from "./notes.dto";
 import type { NotesService } from "./notes.service";
 
 export class NotesController {
@@ -31,5 +31,21 @@ export class NotesController {
   delete = async (c: AppContext) => {
     await this.service.delete(c.get("userId"), uuidParam(c, "id"));
     return ok(c, null, { message: "Note deleted" });
+  };
+
+  exportByKp = async (c: AppContext) => {
+    const { format, ids } = queryParams(c, exportNotesQueryDto);
+    const { content, contentType, filename } = await this.service.exportByKp(c.get("userId"), uuidParam(c, "kpId"), format, ids);
+    c.header("Content-Type", contentType);
+    c.header("Content-Disposition", `attachment; filename="${filename}"`);
+    return c.body(content, 200);
+  };
+
+  exportOne = async (c: AppContext) => {
+    const { format } = queryParams(c, exportNotesQueryDto);
+    const { content, contentType, filename } = await this.service.exportOne(c.get("userId"), uuidParam(c, "id"), format);
+    c.header("Content-Type", contentType);
+    c.header("Content-Disposition", `attachment; filename="${filename}"`);
+    return c.body(content, 200);
   };
 }

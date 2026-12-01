@@ -67,3 +67,20 @@ export type Note = {
 
 /** A note as the API returns it: the full text is replaced by a short preview. */
 export type NoteView = Omit<Note, "contentText"> & { preview: string };
+
+const uuidListSchema = z.array(z.string().uuid()).max(200);
+
+export const exportNotesQueryDto = z.object({
+  format: z
+    .enum(["markdown", "md", "json"])
+    .default("markdown")
+    .transform((f): "markdown" | "json" => (f === "md" ? "markdown" : f)),
+  ids: z
+    .string()
+    .optional()
+    .transform((raw) => {
+      if (!raw || raw.trim() === "") return undefined;
+      return uuidListSchema.parse(raw.split(",").map((s) => s.trim()).filter(Boolean));
+    }),
+});
+export type NoteExportFormat = z.infer<typeof exportNotesQueryDto>["format"];

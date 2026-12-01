@@ -18,6 +18,25 @@ export type Note = {
 };
 
 export type SaveNoteInput = { title: string; content: NoteContent; version: number };
+export type NoteExportFormat = "markdown" | "json";
+
+function parseDownloadFilename(header: string | null, fallback: string): string {
+  const match = header?.match(/filename="([^"]+)"/);
+  return match?.[1] || fallback;
+}
+
+async function fetchNoteExport(
+  path: string,
+  format: NoteExportFormat,
+  ids?: string[],
+): Promise<{ blob: Blob; filename: string }> {
+  const searchParams: Record<string, string> = { format };
+  if (ids && ids.length > 0) searchParams.ids = ids.join(",");
+  const res = await api.get(path, { searchParams });
+  const fallback = format === "json" ? "notes.json" : "notes.md";
+  const filename = parseDownloadFilename(res.headers.get("content-disposition"), fallback);
+  return { blob: await res.blob(), filename };
+}
 
 export const notesApi = {
   /** All notes of a key point, or only those whose title or body contains `q` (case-insensitive). */
@@ -27,4 +46,7 @@ export const notesApi = {
     unwrap<Note>(api.post(`key-points/${kpId}/notes`, { json: { title } })),
   save: (id: string, input: SaveNoteInput) => unwrap<Note>(api.put(`notes/${id}`, { json: input })),
   remove: (id: string) => api.delete(`notes/${id}`),
+  exportByKp: (kpId: string, format: NoteExportFormat, ids?: string[]) =>
+    fetchNoteExport(`key-points/${kpId}/notes/export`, format, ids),
+  exportOne: (id: string, format: NoteExportFormat) => fetchNoteExport(`notes/${id}/export`, format),
 };

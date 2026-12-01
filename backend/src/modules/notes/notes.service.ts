@@ -3,7 +3,14 @@ import { NotFoundError, VersionConflictError } from "@/shared/errors";
 import type { KeyPointsRepository } from "../key-points/key-points.repository";
 import type { SubjectsRepository } from "../subjects/subjects.repository";
 import { extractText } from "./extract-text";
-import type { CreateNoteDto, Note, NoteSearchResult, NoteView, UpdateNoteDto } from "./notes.dto";
+import type { CreateNoteDto, Note, NoteExportFormat, NoteSearchResult, NoteView, UpdateNoteDto } from "./notes.dto";
+import {
+  formatKpNotesJson,
+  formatKpNotesMarkdown,
+  formatSingleNoteJson,
+  formatSingleNoteMarkdown,
+  noteExportFilename,
+} from "./notes.export";
 import type { NotesRepository } from "./notes.repository";
 
 const SNIPPET_LENGTH = 120;
@@ -87,6 +94,34 @@ export class NotesService {
 
   async delete(userId: string, id: string): Promise<void> {
     if (!(await this.repo.delete(userId, id))) throw new NotFoundError("Note");
+  }
+
+  async exportByKp(
+    userId: string,
+    kpId: string,
+    format: NoteExportFormat,
+    ids?: string[],
+  ): Promise<{ content: string; contentType: string; filename: string }> {
+    const kp = await this.keyPoints.findForUser(userId, kpId);
+    if (!kp) throw new NotFoundError("Key point");
+    const all = await this.repo.listByKp(userId, kpId);
+    const wanted = ids ? new Set(ids) : null;
+    const notes = wanted ? all.filter((n) => wanted.has(n.id)) : all;
+    const content = format === "json" ? formatKpNotesJson({ id: kp.id, title: kp.title }, notes) : formatKpNotesMarkdown(kp.title, notes);
+    const contentType = format === "json" ? "application/json; charset=utf-8" : "text/markdown; charset=utf-8";
+    return { content, contentType, filename: noteExportFilename(kp.title, format, "-notes") };
+  }
+
+  async exportOne(
+    userId: string,
+    id: string,
+    format: NoteExportFormat,
+  ): Promise<{ content: string; contentType: string; filename: string }> {
+    const note = await this.repo.findForUser(userId, id);
+    if (!note) throw new NotFoundError("Note");
+    const content = format === "json" ? formatSingleNoteJson(note) : formatSingleNoteMarkdown(note);
+    const contentType = format === "json" ? "application/json; charset=utf-8" : "text/markdown; charset=utf-8";
+    return { content, contentType, filename: noteExportFilename(note.title, format) };
   }
 
   private async requireKeyPoint(userId: string, kpId: string) {
