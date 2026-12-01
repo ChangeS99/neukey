@@ -6,7 +6,9 @@ import { Placeholder } from "@tiptap/extensions";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import { Mathematics } from "@tiptap/extension-mathematics";
 import { createLowlight } from "lowlight";
-import type { Editor } from "@tiptap/react";
+import { Extension, type Editor } from "@tiptap/react";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { OpenPanel } from "./edit-panel";
 import bash from "highlight.js/lib/languages/bash";
 import sql from "highlight.js/lib/languages/sql";
@@ -32,6 +34,29 @@ const ImageWithAlign = Image.extend({
         renderHTML: (attrs: { align?: ImageAlign }) => ({ "data-align": attrs.align ?? "left" }),
       },
     };
+  },
+});
+
+const selectionHighlightKey = new PluginKey("selectionHighlight");
+
+/** Keeps selected text visually highlighted in read-only mode even when focus moves to menus or dialogs. */
+const SelectionHighlight = Extension.create({
+  name: "selectionHighlight",
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: selectionHighlightKey,
+        props: {
+          decorations: (state) => {
+            if (this.editor.isEditable || state.selection.empty) return DecorationSet.empty;
+            const { from, to } = state.selection;
+            return DecorationSet.create(state.doc, [
+              Decoration.inline(from, to, { class: "note-selection-highlight" }),
+            ]);
+          },
+        },
+      }),
+    ];
   },
 });
 
@@ -75,5 +100,6 @@ export function createNoteExtensions(getEditor: () => Editor | null, openPanel: 
       blockOptions: { onClick: edit("block") },
       katexOptions: { throwOnError: false },
     }),
+    SelectionHighlight,
   ];
 }

@@ -126,20 +126,25 @@ export type ReviewResult = {
   result: GradeResult;
 };
 
-export const generateFlashcardsDto = z.object({
-  sources: z
-    .object({ notes: z.boolean(), records: z.boolean(), subPoints: z.boolean() })
-    .refine((s) => s.notes || s.records || s.subPoints, "Pick at least one source"),
-  /** Which of the key point's notes to use when `sources.notes` is on. Leave it out to use them all. */
-  noteIds: z.array(z.string().uuid()).max(200).optional(),
-  count: z.union([z.literal("auto"), z.number().int().min(1).max(30)]),
-  types: z
-    .array(z.enum(FLASHCARD_TYPES))
-    .min(1)
-    .max(6)
-    .refine((types) => new Set(types).size === types.length, "Types must be unique"),
-  guidance: z.string().trim().max(500).optional(),
-});
+export const generateFlashcardsDto = z
+  .object({
+    sources: z.object({ notes: z.boolean(), records: z.boolean(), subPoints: z.boolean() }),
+    /** Which of the key point's notes to use when `sources.notes` is on. Leave it out to use them all. */
+    noteIds: z.array(z.string().uuid()).max(200).optional(),
+    /** Optional highlighted excerpt from a note; when set, generates cards from this text. */
+    selection: z.string().trim().min(1).max(50000).optional(),
+    count: z.union([z.literal("auto"), z.number().int().min(1).max(30)]),
+    types: z
+      .array(z.enum(FLASHCARD_TYPES))
+      .min(1)
+      .max(6)
+      .refine((types) => new Set(types).size === types.length, "Types must be unique"),
+    guidance: z.string().trim().max(500).optional(),
+  })
+  .refine((d) => Boolean(d.selection) || d.sources.notes || d.sources.records || d.sources.subPoints, {
+    message: "Pick at least one source",
+    path: ["sources"],
+  });
 export type GenerateFlashcardsBody = z.infer<typeof generateFlashcardsDto>;
 
 export const flashcardsBulkDto = z.object({

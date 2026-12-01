@@ -155,22 +155,26 @@ export class FlashcardGenerator {
       refs.set(label, source);
     };
 
-    if (dto.sources.notes) {
-      const picked = dto.noteIds ? new Set(dto.noteIds) : null;
-      for (const note of await this.notes.listByKp(userId, kpId)) {
-        if (picked && !picked.has(note.id)) continue;
-        add("N", { kind: "note", id: note.id, title: note.title }, note.contentText);
+    if (dto.selection) {
+      add("N", { kind: "note", id: kpId, title: "Selected text" }, dto.selection);
+    } else {
+      if (dto.sources.notes) {
+        const picked = dto.noteIds ? new Set(dto.noteIds) : null;
+        for (const note of await this.notes.listByKp(userId, kpId)) {
+          if (picked && !picked.has(note.id)) continue;
+          add("N", { kind: "note", id: note.id, title: note.title }, note.contentText);
+        }
       }
-    }
-    if (dto.sources.records) {
-      const [latest] = await this.teaching.listRecords(userId, kpId);
-      if (latest) add("R", { kind: "record", id: latest.id, title: "Teaching record" }, recordText(latest));
-    }
-    if (dto.sources.subPoints) {
-      const children = all.filter((k) => k.parentId === kpId).slice(0, MAX_SUBPOINTS);
-      for (const child of children) {
-        const notes = (await this.notes.listByKp(userId, child.id)).slice(0, MAX_SUBPOINT_NOTES);
-        for (const note of notes) add("S", { kind: "subpoint", id: child.id, title: child.title }, note.contentText);
+      if (dto.sources.records) {
+        const [latest] = await this.teaching.listRecords(userId, kpId);
+        if (latest) add("R", { kind: "record", id: latest.id, title: "Teaching record" }, recordText(latest));
+      }
+      if (dto.sources.subPoints) {
+        const children = all.filter((k) => k.parentId === kpId).slice(0, MAX_SUBPOINTS);
+        for (const child of children) {
+          const notes = (await this.notes.listByKp(userId, child.id)).slice(0, MAX_SUBPOINT_NOTES);
+          for (const note of notes) add("S", { kind: "subpoint", id: child.id, title: child.title }, note.contentText);
+        }
       }
     }
     if (sources.length === 0) throw new NoMaterialError();

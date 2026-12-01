@@ -69,6 +69,8 @@ export type GenerateFlashcardsInput = {
   sources: { notes: boolean; records: boolean; subPoints: boolean };
   /** Which of the key point's notes to use when `sources.notes` is on. Leave it out to use them all. */
   noteIds?: string[];
+  /** Optional highlighted excerpt from a note; when set, generates cards from this text. */
+  selection?: string;
   /** An exact number of cards, 1 to 30, or "auto" for as many as the material supports (at most 30). */
   count: number | "auto";
   types: FlashcardType[];

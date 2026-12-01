@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/react";
 import { useEditorState } from "@tiptap/react";
-import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Code, Heading1, Heading2, Image as ImageIcon, Italic, Link2, List, ListChecks, ListOrdered, Quote, Sigma, SquareSigma } from "lucide-react";
+import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Code, Heading1, Heading2, Image as ImageIcon, Italic, Layers, Link2, List, ListChecks, ListOrdered, Quote, Sigma, SquareSigma } from "lucide-react";
 import type { ReactNode } from "react";
 import type { OpenPanel } from "../utility/edit-panel";
 import { cn } from "@/lib/utils";
@@ -37,7 +37,15 @@ function Btn({
   );
 }
 
-export function EditorToolbar({ editor, openPanel }: { editor: Editor; openPanel: OpenPanel }) {
+export function EditorToolbar({
+  editor,
+  openPanel,
+  onCreateCard,
+}: {
+  editor: Editor;
+  openPanel: OpenPanel;
+  onCreateCard?: () => void;
+}) {
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -52,6 +60,7 @@ export function EditorToolbar({ editor, openPanel }: { editor: Editor; openPanel
       code: e.isActive("codeBlock"),
       link: e.isActive("link"),
       image: e.isActive("image"),
+      hasSelection: !e.state.selection.empty,
       textAlign: (["center","right","justify"].find((a) => e.isActive({ textAlign: a })) ?? "left"),
       align: (e.getAttributes("image").align as string | undefined) ?? "left",
     }),
@@ -109,6 +118,14 @@ export function EditorToolbar({ editor, openPanel }: { editor: Editor; openPanel
       <Btn label="Align image left" active={s.image && s.align === "left"} disabled={!s.image} onClick={() => c().updateAttributes("image", { align: "left" }).run()}><AlignLeft className="size-4" /></Btn>
       <Btn label="Align image centre" active={s.image && s.align === "center"} disabled={!s.image} onClick={() => c().updateAttributes("image", { align: "center" }).run()}><AlignCenter className="size-4" /></Btn>
       <Btn label="Align image right" active={s.image && s.align === "right"} disabled={!s.image} onClick={() => c().updateAttributes("image", { align: "right" }).run()}><AlignRight className="size-4" /></Btn>
+      {onCreateCard && (
+        <>
+          <span className="mx-1 w-px self-stretch bg-border" aria-hidden />
+          <Btn label="Create flashcard from selection" disabled={!s.hasSelection} onClick={onCreateCard}>
+            <Layers className="size-4" />
+          </Btn>
+        </>
+      )}
     </div>
   );
 }
