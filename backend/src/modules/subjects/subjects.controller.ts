@@ -1,8 +1,8 @@
 import { ok, created } from "@/shared/http/response";
 import type { Cradle } from "@/container/cradle";
 import type { AppContext } from "@/shared/http/app-env";
-import { jsonBody, uuidParam } from "@/shared/http/params";
-import { createSubjectDto, updateSubjectDto } from "./subjects.dto";
+import { jsonBody, queryParams, uuidParam } from "@/shared/http/params";
+import { createSubjectDto, exportSubjectQueryDto, updateSubjectDto } from "./subjects.dto";
 import type { SubjectsService } from "./subjects.service";
 
 export class SubjectsController {
@@ -25,5 +25,13 @@ export class SubjectsController {
   delete = async (c: AppContext) => {
     await this.service.delete(c.get("userId"), uuidParam(c, "id"));
     return ok(c, null, { message: "Subject deleted" });
+  };
+
+  export = async (c: AppContext) => {
+    const { format } = queryParams(c, exportSubjectQueryDto);
+    const { content, contentType, filename } = await this.service.export(c.get("userId"), uuidParam(c, "id"), format);
+    c.header("Content-Type", contentType);
+    c.header("Content-Disposition", `attachment; filename="${filename}"`);
+    return c.body(content, 200);
   };
 }

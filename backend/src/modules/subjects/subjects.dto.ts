@@ -33,3 +33,28 @@ export type Subject = {
   color: string | null;
   createdAt: Date;
 };
+
+export const exportSubjectQueryDto = z.object({
+  format: z
+    .enum(["json", "md", "markdown"])
+    .default("json")
+    .transform((f): "json" | "markdown" => (f === "md" ? "markdown" : f)),
+});
+export type ExportFormat = z.infer<typeof exportSubjectQueryDto>["format"];
+
+export type ExportedKeyPoint = {
+  title: string;
+  description: string;
+  children: ExportedKeyPoint[];
+};
+
+export type SubjectExport = {
+  schemaVersion: 1;
+  exportedAt: string;
+  subject: {
+    title: string;
+    emoji: string | null;
+    color: string | null;
+  };
+  keyPoints: ExportedKeyPoint[];
+};
