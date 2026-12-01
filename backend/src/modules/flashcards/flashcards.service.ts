@@ -372,7 +372,9 @@ export class FlashcardsService {
     if (response.kind === "reveal") {
       if (rendered.mode !== "reveal") throw new ResponseMismatchError("This card is answered by typing, not by revealing");
     } else {
-      if (rendered.mode !== "type") throw new ResponseMismatchError("This card is answered by revealing, not by typing");
+      if (rendered.mode !== "type" && rendered.mode !== "choice") {
+        throw new ResponseMismatchError("This card is answered by revealing, not by typing");
+      }
       if (response.answers.length !== rendered.blanks) {
         throw new ResponseMismatchError(`Expected ${rendered.blanks} answers, got ${response.answers.length}`);
       }
