@@ -121,19 +121,21 @@ function KpRow({
   const next = group.cards[0];
   return (
     <details className="group rounded-md border bg-background">
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2 text-sm hover:bg-muted/50 sm:flex-nowrap [&::-webkit-details-marker]:hidden">
         <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" aria-hidden />
         <span className="min-w-0 flex-1 truncate font-medium">{group.kpTitle}</span>
-        <span className="shrink-0 tabular-nums text-muted-foreground">
-          {group.cards.length} {group.cards.length === 1 ? "card" : "cards"}
-        </span>
-        {next && (
-          <span className="w-32 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
-            {bucket === "now" ? "" : "next "}
-            {whenLabel(next.dueAt, bucket, now)}
+        <div className="flex w-full items-center justify-between gap-2 pl-6 text-xs sm:w-auto sm:justify-end sm:pl-0 sm:text-sm">
+          <span className="shrink-0 tabular-nums text-muted-foreground">
+            {group.cards.length} {group.cards.length === 1 ? "card" : "cards"}
           </span>
-        )}
-        <KpReviewLink subjectId={subjectId} kpId={group.kpId} mode={bucket === "now" ? "due" : "ahead"} />
+          {next && (
+            <span className="shrink-0 text-right text-xs tabular-nums text-muted-foreground sm:w-32">
+              {bucket === "now" ? "" : "next "}
+              {whenLabel(next.dueAt, bucket, now)}
+            </span>
+          )}
+          <KpReviewLink subjectId={subjectId} kpId={group.kpId} mode={bucket === "now" ? "due" : "ahead"} />
+        </div>
       </summary>
       <div className="flex flex-col gap-1 border-t px-3 py-2">
         <ul className="flex flex-col divide-y">

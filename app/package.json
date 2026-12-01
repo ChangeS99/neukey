@@ -1,5 +1,6 @@
 {
   "name": "neukey",
+  "version": "0.0.1",
   "scripts": {
     "dev": "vike dev",
     "build": "vike build",
