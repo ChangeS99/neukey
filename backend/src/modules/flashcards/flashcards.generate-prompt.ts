@@ -24,6 +24,8 @@ export type FlashcardsPromptInput = {
   types: FlashcardType[];
   /** Front or cloze text of cards the learner already has. */
   existing: string[];
+  /** Richer summaries (type, front/question, answer) of existing cards for LLM awareness. */
+  existingSummaries?: string[];
   guidance?: string;
 };
 
@@ -96,7 +98,8 @@ function header(kpTitle: string, path: string[]): string {
 
 /** Builds the generation prompt. Labels in the material match `MaterialSource.label`. */
 export function buildFlashcardsPrompt(input: FlashcardsPromptInput): { system: string; user: string } {
-  const existing = input.existing.slice(0, EXISTING_LIMIT).map((t) => `- ${cut(t, 200)}`).join("\n");
+  const existingList = input.existingSummaries?.length ? input.existingSummaries : input.existing;
+  const existing = existingList.slice(0, EXISTING_LIMIT).map((t) => `- ${cut(t, 280)}`).join("\n");
   const shapes = input.types.map((t) => `- ${t}: ${SHAPES[t]}`).join("\n");
   const countLine =
     input.count === "auto"
@@ -106,7 +109,9 @@ export function buildFlashcardsPrompt(input: FlashcardsPromptInput): { system: s
     header(input.kpTitle, input.path),
     `${countLine}\n${shapes}`,
     "Source labels: N = note, R = teaching record, S = sub-point note.",
-    existing ? `Existing cards to avoid repeating:\n${existing}` : "",
+    existing
+      ? `Existing flashcards for this key point (${existingList.length} total — do NOT repeat, rephrase, or test the same facts; complement them with untested concepts or angles):\n${existing}`
+      : "",
     input.guidance ? `Learner's guidance:\n${input.guidance}` : "",
     `<material>\n${materialText(input.sources)}\n</material>`,
     'Reply with {"cards":[...]} only.',

@@ -72,6 +72,15 @@ export class DrizzleFlashcardsRepository implements FlashcardsRepository {
     return rows.length > 0;
   }
 
+  async deleteFlashcards(userId: string, ids: string[]): Promise<number> {
+    if (ids.length === 0) return 0;
+    const rows = await this.db
+      .delete(flashcards)
+      .where(and(inArray(flashcards.id, ids), eq(flashcards.userId, userId)))
+      .returning({ id: flashcards.id });
+    return rows.length;
+  }
+
   listCards(flashcardIds: string[]): Promise<FlashcardCardRow[]> {
     if (flashcardIds.length === 0) return Promise.resolve([]);
     return this.db

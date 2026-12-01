@@ -2,8 +2,9 @@ import type { Cradle } from "@/container/cradle";
 import { ConflictError, NotFoundError } from "@/shared/errors";
 import type { KeyPointsRepository } from "../key-points/key-points.repository";
 import type { SubjectsRepository } from "../subjects/subjects.repository";
-import type { CardState, CardSummary, CheckBody, CountsView, Flashcard, FlashcardBody, QueueItem, QueueQuery, QueueView, ReviewBody, ReviewResult, ScheduleCard, ScheduleView, StatsView } from "./flashcards.dto";
+import type { CardState, CardSummary, CheckBody, CountsView, Flashcard, FlashcardBody, FlashcardExportFormat, QueueItem, QueueQuery, QueueView, ReviewBody, ReviewResult, ScheduleCard, ScheduleView, StatsView } from "./flashcards.dto";
 import { InvalidFlashcardContentError, NotLatestReviewError, ResponseMismatchError } from "./flashcards.errors";
+import { buildFlashcardsExport, flashcardsExportFilename, formatFlashcardsAnki, formatFlashcardsJson } from "./flashcards.export";
 import type { FlashcardsRepository, NewCardRow, NumericState, QueueRow, QueueScope } from "./flashcards.repository";
 import type { FlashcardCardRow, FlashcardRow } from "./flashcards.schema";
 import { addDays, localDay, safeTimeZone, streaks } from "./flashcards.stats";
@@ -151,6 +152,30 @@ export class FlashcardsService {
 
   async delete(userId: string, id: string): Promise<void> {
     if (!(await this.repo.deleteFlashcard(userId, id))) throw new NotFoundError("Flashcard");
+  }
+
+  async bulkDelete(userId: string, ids: string[]): Promise<{ deleted: number }> {
+    const deleted = await this.repo.deleteFlashcards(userId, ids);
+    return { deleted };
+  }
+
+  async exportByKp(
+    userId: string,
+    kpId: string,
+    format: FlashcardExportFormat,
+    ids?: string[],
+  ): Promise<{ content: string; contentType: string; filename: string }> {
+    const kp = await this.keyPoints.findForUser(userId, kpId);
+    if (!kp) throw new NotFoundError("Key point");
+    const all = await this.repo.listFlashcardsByKp(userId, kpId);
+    const wanted = ids ? new Set(ids) : null;
+    const rows = wanted ? all.filter((r) => wanted.has(r.id)) : all;
+    const content =
+      format === "json"
+        ? formatFlashcardsJson(buildFlashcardsExport({ id: kp.id, title: kp.title }, rows))
+        : formatFlashcardsAnki(kp.title, rows);
+    const contentType = format === "json" ? "application/json; charset=utf-8" : "text/tab-separated-values; charset=utf-8";
+    return { content, contentType, filename: flashcardsExportFilename(kp.title, format) };
   }
 
   async suspend(userId: string, cardId: string, suspended: boolean): Promise<CardSummary> {

@@ -14,7 +14,9 @@ export class FlashcardsRouter {
     // /flashcards/queue must be registered before /flashcards/:id so "queue" is not read as an id.
     return new Hono<AppEnv>()
       .get("/flashcards/queue", this.controller.queue)
+      .post("/flashcards/bulk-delete", this.controller.bulkDelete)
       .get("/key-points/:kpId/flashcards", this.controller.listByKp)
+      .get("/key-points/:kpId/flashcards/export", this.controller.exportByKp)
       .post("/key-points/:kpId/flashcards", this.controller.create)
       .post("/key-points/:kpId/flashcards/generate", this.controller.generate)
       .post("/key-points/:kpId/flashcards/check", this.controller.checkDraft)

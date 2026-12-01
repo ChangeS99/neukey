@@ -30,6 +30,25 @@ export function cardText(content: unknown): string | null {
   return null;
 }
 
+/** Compact one-line summary of an existing card (type + prompt + answer) for generation awareness. */
+export function summarizeExistingCard(type: FlashcardType, content: unknown): string | null {
+  if (!content || typeof content !== "object") return null;
+  const c = content as { front?: unknown; back?: unknown; text?: unknown; choices?: unknown; answerIndex?: unknown };
+  if (type === "cloze" && typeof c.text === "string") return `[cloze] ${c.text}`;
+  if (type === "multiple_choice" && typeof c.front === "string") {
+    const answer =
+      Array.isArray(c.choices) && typeof c.answerIndex === "number" && typeof c.choices[c.answerIndex] === "string"
+        ? ` -> ${c.choices[c.answerIndex]}`
+        : "";
+    return `[multiple_choice] ${c.front}${answer}`;
+  }
+  if (typeof c.front === "string") {
+    const back = typeof c.back === "string" && c.back.trim() ? ` -> ${c.back}` : "";
+    return `[${type}] ${c.front}${back}`;
+  }
+  return null;
+}
+
 /** Lowercased text with collapsed whitespace, the key cards are de-duplicated by. */
 export function dedupeKey(text: string): string {
   return text.toLowerCase().replace(/\s+/g, " ").trim();
@@ -86,6 +105,7 @@ export type GenerationPlan = {
   count: number | "auto";
   types: FlashcardType[];
   existing: string[];
+  existingSummaries: string[];
   guidance?: string;
   query: string;
 };
@@ -155,8 +175,10 @@ export class FlashcardGenerator {
     }
     if (sources.length === 0) throw new NoMaterialError();
 
-    const existing = (await this.flashcards.listFlashcardsByKp(userId, kpId))
-      .map((f) => cardText(f.content))
+    const existingRows = await this.flashcards.listFlashcardsByKp(userId, kpId);
+    const existing = existingRows.map((f) => cardText(f.content)).filter((t): t is string => t !== null);
+    const existingSummaries = existingRows
+      .map((f) => summarizeExistingCard(f.type, f.content))
       .filter((t): t is string => t !== null);
 
     const plan: GenerationPlan = {
@@ -168,6 +190,7 @@ export class FlashcardGenerator {
       count: dto.count,
       types: dto.types,
       existing,
+      existingSummaries,
       guidance: dto.guidance || undefined,
       query: webQuery({ title: kp.title, path }),
     };
@@ -221,6 +244,7 @@ export class FlashcardGenerator {
       count: plan.count,
       types: plan.types,
       existing: plan.existing,
+      existingSummaries: plan.existingSummaries,
       guidance: plan.guidance,
     });
     const steps = collectJsonSteps(

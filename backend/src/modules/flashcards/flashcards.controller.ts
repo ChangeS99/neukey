@@ -1,9 +1,9 @@
 import type { Cradle } from "@/container/cradle";
 import type { AppContext } from "@/shared/http/app-env";
-import { jsonBody, uuidParam } from "@/shared/http/params";
+import { jsonBody, queryParams, uuidParam } from "@/shared/http/params";
 import { streamEvents } from "@/shared/http/event-stream";
 import { created, ok } from "@/shared/http/response";
-import { checkDto, flashcardBodyDto, flashcardsBulkDto, generateFlashcardsDto, queueQueryDto, reviewDto, suspendDto } from "./flashcards.dto";
+import { bulkDeleteFlashcardsDto, checkDto, exportFlashcardsQueryDto, flashcardBodyDto, flashcardsBulkDto, generateFlashcardsDto, queueQueryDto, reviewDto, suspendDto } from "./flashcards.dto";
 import type { FlashcardGenerator } from "./flashcards.generate";
 import type { FlashcardsService } from "./flashcards.service";
 
@@ -53,6 +53,20 @@ export class FlashcardsController {
   delete = async (c: AppContext) => {
     await this.service.delete(c.get("userId"), uuidParam(c, "id"));
     return ok(c, null, { message: "Flashcard deleted" });
+  };
+
+  bulkDelete = async (c: AppContext) => {
+    const body = await jsonBody(c, bulkDeleteFlashcardsDto);
+    const result = await this.service.bulkDelete(c.get("userId"), body.ids);
+    return ok(c, result, { message: `${result.deleted} flashcards deleted` });
+  };
+
+  exportByKp = async (c: AppContext) => {
+    const { format, ids } = queryParams(c, exportFlashcardsQueryDto);
+    const { content, contentType, filename } = await this.service.exportByKp(c.get("userId"), uuidParam(c, "kpId"), format, ids);
+    c.header("Content-Type", contentType);
+    c.header("Content-Disposition", `attachment; filename="${filename}"`);
+    return c.body(content, 200);
   };
 
   queue = async (c: AppContext) =>

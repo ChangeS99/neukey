@@ -39,6 +39,7 @@ export interface FlashcardsRepository {
   insertFlashcard(input: { userId: string; kpId: string; type: FlashcardType; content: Record<string, unknown> }): Promise<FlashcardRow>;
   updateFlashcard(id: string, input: { type: FlashcardType; content: Record<string, unknown> }): Promise<FlashcardRow>;
   deleteFlashcard(userId: string, id: string): Promise<boolean>;
+  deleteFlashcards(userId: string, ids: string[]): Promise<number>;
 
   listCards(flashcardIds: string[]): Promise<FlashcardCardRow[]>;
   findCardWithFlashcard(userId: string, cardId: string): Promise<{ card: FlashcardCardRow; flashcard: FlashcardRow } | null>;

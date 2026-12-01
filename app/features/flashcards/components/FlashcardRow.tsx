@@ -6,7 +6,13 @@ import { useSetCardSuspended } from "../hooks/use-flashcards";
 import { formatDue } from "../utility/interval";
 import { previewText, typeLabel } from "../utility/flashcard-types";
 
-type Props = { flashcard: Flashcard; onEdit: () => void; onDelete: () => void };
+type Props = {
+  flashcard: Flashcard;
+  selected: boolean;
+  onToggleSelect: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+};
 
 /** Human name for a card key, used in labels and screen-reader text. */
 export function cardKeyLabel(key: string): string {
@@ -23,14 +29,21 @@ function nextDueOf(cards: CardSummary[]): string | null {
   return active.reduce((a, b) => (new Date(a) <= new Date(b) ? a : b));
 }
 
-export function FlashcardRow({ flashcard, onEdit, onDelete }: Props) {
+export function FlashcardRow({ flashcard, selected, onToggleSelect, onEdit, onDelete }: Props) {
   const suspend = useSetCardSuspended();
   const preview = previewText(flashcard.type, flashcard.content) || "(empty)";
   const next = nextDueOf(flashcard.cards);
 
   return (
-    <li className="flex flex-col gap-2 rounded-xl border bg-card p-3">
-      <div className="flex items-start gap-2">
+    <li className={cn("flex flex-col gap-2 rounded-xl border bg-card p-3 transition-colors", selected && "border-primary/50 bg-accent/30")}>
+      <div className="flex items-start gap-2.5">
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={onToggleSelect}
+          aria-label={`Select flashcard: ${preview}`}
+          className="mt-1 size-4 shrink-0 cursor-pointer rounded border-input accent-primary"
+        />
         <div className="min-w-0 flex-1">
           <p className="line-clamp-2 text-sm break-words whitespace-pre-wrap">{preview}</p>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">

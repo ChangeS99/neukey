@@ -204,6 +204,13 @@ const search = (params: Record<string, string | number | undefined>) =>
     string | number
   >;
 
+export type FlashcardExportFormat = "json" | "anki";
+
+function parseDownloadFilename(header: string | null, fallback: string): string {
+  const match = header?.match(/filename="([^"]+)"/);
+  return match?.[1] || fallback;
+}
+
 export const flashcardsApi = {
   listByKp: (kpId: string) =>
     unwrap<{ flashcards: Flashcard[] }>(api.get(`key-points/${kpId}/flashcards`)).then((r) => r.flashcards),
@@ -215,6 +222,19 @@ export const flashcardsApi = {
   update: (id: string, input: CreateFlashcardInput) =>
     unwrap<{ flashcard: Flashcard }>(api.put(`flashcards/${id}`, { json: input })).then((r) => r.flashcard),
   remove: (id: string) => api.delete(`flashcards/${id}`),
+  bulkDelete: (ids: string[]) => unwrap<{ deleted: number }>(api.post("flashcards/bulk-delete", { json: { ids } })),
+  exportFile: async (
+    kpId: string,
+    format: FlashcardExportFormat,
+    ids?: string[],
+  ): Promise<{ blob: Blob; filename: string }> => {
+    const res = await api.get(`key-points/${kpId}/flashcards/export`, {
+      searchParams: search({ format, ids: ids && ids.length > 0 ? ids.join(",") : undefined }),
+    });
+    const fallback = format === "json" ? "flashcards.json" : "flashcards.txt";
+    const filename = parseDownloadFilename(res.headers.get("content-disposition"), fallback);
+    return { blob: await res.blob(), filename };
+  },
   setCardSuspended: (cardId: string, suspended: boolean) =>
     unwrap<{ card: CardSummary }>(api.patch(`flashcard-cards/${cardId}`, { json: { suspended } })).then((r) => r.card),
   counts: (subjectId: string) => unwrap<FlashcardCounts>(api.get(`subjects/${subjectId}/flashcards/counts`)),

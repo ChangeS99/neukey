@@ -147,6 +147,25 @@ export const flashcardsBulkDto = z.object({
 });
 export type FlashcardsBulkBody = z.infer<typeof flashcardsBulkDto>;
 
+export const bulkDeleteFlashcardsDto = z.object({
+  ids: z.array(z.string().uuid()).min(1).max(200),
+});
+export type BulkDeleteFlashcardsBody = z.infer<typeof bulkDeleteFlashcardsDto>;
+
+const uuidListSchema = z.array(z.string().uuid()).max(200);
+
+export const exportFlashcardsQueryDto = z.object({
+  format: z.enum(["json", "anki"]).default("json"),
+  ids: z
+    .string()
+    .optional()
+    .transform((raw) => {
+      if (!raw || raw.trim() === "") return undefined;
+      return uuidListSchema.parse(raw.split(",").map((s) => s.trim()).filter(Boolean));
+    }),
+});
+export type FlashcardExportFormat = z.infer<typeof exportFlashcardsQueryDto>["format"];
+
 /** Lenient: each card is validated against its type after parsing. Accepts both nested `content` and flattened card fields. */
 const llmRawCardSchema = z
   .object({

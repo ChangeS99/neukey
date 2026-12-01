@@ -18,6 +18,23 @@ export const FLASHCARD_TYPE_OPTIONS: { value: FlashcardType; label: string; hint
 export const typeLabel = (type: FlashcardType): string =>
   FLASHCARD_TYPE_OPTIONS.find((o) => o.value === type)?.label ?? type;
 
+/** Lowercased searchable text across all fields of a flashcard. */
+export function flashcardSearchText(type: FlashcardType, content: Record<string, unknown>): string {
+  const parts: string[] = [typeLabel(type)];
+  for (const key of ["front", "back", "text", "extra"] as const) {
+    if (typeof content[key] === "string") parts.push(content[key] as string);
+  }
+  for (const key of ["choices", "alternatives"] as const) {
+    const arr = content[key];
+    if (Array.isArray(arr)) {
+      for (const item of arr) {
+        if (typeof item === "string") parts.push(item);
+      }
+    }
+  }
+  return parts.join(" ").toLowerCase();
+}
+
 export type BasicContent = { front: string; back: string };
 export type BasicReverseContent = BasicContent & { addReverse?: boolean };
 export type OptionalReverseContent = BasicContent & { addReverse: boolean };

@@ -88,6 +88,15 @@ export function useDeleteFlashcard() {
   });
 }
 
+export function useBulkDeleteFlashcards() {
+  const invalidate = useInvalidateFlashcards();
+  return useMutation({
+    mutationFn: (ids: string[]) => flashcardsApi.bulkDelete(ids),
+    onSuccess: () => invalidate(),
+    onError: async (err) => toast.error(await errorMessage(err, "Could not delete the selected flashcards")),
+  });
+}
+
 /**
  * Drafts flashcards over the generate SSE stream. Nothing is saved until `useCreateFlashcardsBulk` or
  * `useCreateFlashcard`. `stop()` aborts quietly; `reset()` stops and clears the drafts.
