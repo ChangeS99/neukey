@@ -18,6 +18,23 @@ export type ApiSubjectSummary = ApiSubject & { keyPointCount: number; noteCount:
 
 export type SubjectExportFormat = "json" | "markdown";
 
+export type GuideTierLevel = "beginner" | "intermediate" | "advanced";
+export type GuideTier = { focusNow: string[]; next: string[] };
+export type GuideExpansion = { kpId: string; reason: string; helperPrompt: string; target: "nested" | "cover" };
+export type SubjectGuideData = {
+  summary: string;
+  tiers: Record<GuideTierLevel, GuideTier>;
+  expansions: GuideExpansion[];
+};
+export type SubjectGuide = {
+  id: string;
+  subjectId: string;
+  guide: SubjectGuideData;
+  kpCountSnapshot: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
 function parseDownloadFilename(header: string | null, fallback: string): string {
   const match = header?.match(/filename="([^"]+)"/);
   return match?.[1] || fallback;
@@ -35,4 +52,7 @@ export const subjectsApi = {
     const filename = parseDownloadFilename(res.headers.get("content-disposition"), fallback);
     return { blob: await res.blob(), filename };
   },
+  getGuide: (id: string) => unwrap<SubjectGuide | null>(api.get(`subjects/${id}/guide`)),
+  generateGuide: (id: string, signal?: AbortSignal) =>
+    unwrap<SubjectGuide>(api.post(`subjects/${id}/guide`, { signal, timeout: false })),
 };

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { SubjectGuideData } from "./subjects.schema";
 
 export const SUBJECT_COLORS = ["blue", "green", "amber", "purple", "rose", "slate", "teal", "orange"] as const;
 export type SubjectColor = (typeof SUBJECT_COLORS)[number];
@@ -25,6 +26,52 @@ export const updateSubjectDto = z
 export type UpdateSubjectDto = z.infer<typeof updateSubjectDto>;
 
 export type SubjectSummary = Subject & { keyPointCount: number; noteCount: number; topTopics: string[] };
+export type SubjectGuide = {
+  id: string;
+  subjectId: string;
+  guide: SubjectGuideData;
+  kpCountSnapshot: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+const guideTierSchema = z
+  .object({
+    focusNow: z.array(z.string()).nullish().transform((v) => v ?? []),
+    next: z.array(z.string()).nullish().transform((v) => v ?? []),
+  })
+  .default({ focusNow: [], next: [] });
+
+export const llmSubjectGuideSchema: z.ZodType<SubjectGuideData> = z.object({
+  summary: z.string().nullish().transform((v) => v ?? ""),
+  tiers: z
+    .object({
+      beginner: guideTierSchema,
+      intermediate: guideTierSchema,
+      advanced: guideTierSchema,
+    })
+    .default({
+      beginner: { focusNow: [], next: [] },
+      intermediate: { focusNow: [], next: [] },
+      advanced: { focusNow: [], next: [] },
+    }),
+  expansions: z
+    .array(
+      z
+        .object({
+          kpId: z.string(),
+          reason: z.string().default(""),
+          helperPrompt: z.string().default(""),
+          target: z
+            .string()
+            .nullish()
+            .transform((v): "nested" | "cover" => (v === "cover" ? "cover" : "nested")),
+        })
+        .catch(null as unknown as SubjectGuideData["expansions"][number]),
+    )
+    .nullish()
+    .transform((list) => (list ?? []).filter((x): x is SubjectGuideData["expansions"][number] => x !== null)),
+});
 export type Subject = {
   id: string;
   userId: string;

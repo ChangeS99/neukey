@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/api";
 import { navigate } from "vike/client/router";
-import { ArrowLeft, Plus, Sparkles } from "lucide-react";
+import { ArrowLeft, Compass, ListTree, Network, Plus, Sparkles } from "lucide-react";
 import { usePageContext } from "vike-react/usePageContext";
 import { withFallback } from "vike-react-query";
 import { useSubjects } from "@/features/subjects/hooks/use-subjects";
@@ -15,12 +15,15 @@ import { useTreeStore } from "@/lib/stores/tree";
 import { useUiStore } from "@/lib/stores/ui";
 import { SUBJECT_ROOT_ID } from "../../utility/expansion";
 import { useCreateKeyPoint, useKeyPoints } from "../../hooks/use-key-points";
+import { CompressKeyPointDialog } from "../dialog/CompressKeyPointDialog";
 import { DeleteKeyPointDialog } from "../dialog/DeleteKeyPointDialog";
 import { EditKeyPointDialog } from "../dialog/EditKeyPointDialog";
 import { GenerateKeyPointsDialog } from "../dialog/GenerateKeyPointsDialog";
+import { GuideMeDialog } from "../dialog/GuideMeDialog";
 import { MoveKeyPointDialog } from "../dialog/MoveKeyPointDialog";
 import { AddKeyPointPanel } from "../AddKeyPointPanel";
 import { KeyPointGraph } from "../KeyPointGraph";
+import { KeyPointOutline } from "../KeyPointOutline";
 import { SubjectReviewButton, SubjectScheduleLink } from "@/features/flashcards/components/ReviewLinks";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 
@@ -50,10 +53,16 @@ function SubjectWorkspaceBody({ subjectId, activeKpId, children, subject }: Prop
   const createKp = useCreateKeyPoint(subjectId);
   const closeTab = useTabsStore((s) => s.closeTab);
   const [adding, setAdding] = useState<{ parentId: string | null } | null>(null);
+  const [viewMode, setViewMode] = useState<"graph" | "outline">("graph");
+  const [guideOpen, setGuideOpen] = useState(false);
   // Which parent the LLM generation dialog is drafting under (null is the subject root).
-  const [generating, setGenerating] = useState<{ parentId: string | null } | null>(null);
+  const [generating, setGenerating] = useState<{
+    parentId: string | null;
+    guidance?: string;
+    target?: "nested" | "cover";
+  } | null>(null);
   // Which key point's dialog is open, and which one.
-  const [dialog, setDialog] = useState<{ kind: "edit" | "move" | "delete"; id: string } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: "edit" | "move" | "delete" | "compress"; id: string } | null>(null);
   const target = dialog ? keyPoints.find((kp) => kp.id === dialog.id) : undefined;
 
   // Saves under the open parent and keeps the add panel open; resolves false on failure.
@@ -159,6 +168,14 @@ function SubjectWorkspaceBody({ subjectId, activeKpId, children, subject }: Prop
         </a>
         <SubjectIcon emoji={subject.emoji} color={subject.color} className="size-7" />
         <h1 className="min-w-0 flex-1 truncate text-xl font-semibold">{subject.title}</h1>
+        <button
+          type="button"
+          onClick={() => setGuideOpen(true)}
+          className="inline-flex h-9 items-center gap-1.5 rounded-md border bg-background px-3 text-sm hover:bg-accent"
+        >
+          <Compass className="size-4 text-muted-foreground" aria-hidden />
+          Guide me
+        </button>
         <SubjectScheduleLink subjectId={subjectId} />
         <SubjectReviewButton subjectId={subjectId} />
         <SubjectMenu subject={subject} onDeleted={() => void navigate("/")} />
@@ -172,17 +189,60 @@ function SubjectWorkspaceBody({ subjectId, activeKpId, children, subject }: Prop
       />
 
       <div hidden={!!activeKpId} className="flex flex-col gap-2">
-        <KeyPointGraph
-          subjectTitle={subject.title}
-          keyPoints={keyPoints}
-          onOpenKp={(kpId, section) => void navigate(kpHref(subjectId, kpId, section))}
-          onAddChild={(parentId) => setAdding({ parentId })}
-          onGenerate={(parentId) => setGenerating({ parentId })}
-          onEditKp={(id) => setDialog({ kind: "edit", id })}
-          onMoveKp={(id) => setDialog({ kind: "move", id })}
-          onDeleteKp={(id) => setDialog({ kind: "delete", id })}
-          overlay={overlay}
-        />
+        <div className="flex items-center justify-end">
+          <div className="inline-flex rounded-lg border bg-muted/40 p-0.5" role="group" aria-label="View mode">
+            <button
+              type="button"
+              onClick={() => setViewMode("graph")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                viewMode === "graph" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Network className="size-3.5" aria-hidden />
+              Graph
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("outline")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                viewMode === "outline" ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <ListTree className="size-3.5" aria-hidden />
+              Outline
+            </button>
+          </div>
+        </div>
+
+        {viewMode === "graph" ? (
+          <KeyPointGraph
+            subjectTitle={subject.title}
+            keyPoints={keyPoints}
+            onOpenKp={(kpId, section) => void navigate(kpHref(subjectId, kpId, section))}
+            onAddChild={(parentId) => setAdding({ parentId })}
+            onGenerate={(parentId) => setGenerating({ parentId })}
+            onEditKp={(id) => setDialog({ kind: "edit", id })}
+            onMoveKp={(id) => setDialog({ kind: "move", id })}
+            onDeleteKp={(id) => setDialog({ kind: "delete", id })}
+            onCompressKp={(id) => setDialog({ kind: "compress", id })}
+            overlay={overlay}
+          />
+        ) : (
+          <>
+            {adding && overlay}
+            <KeyPointOutline
+              subjectTitle={subject.title}
+              keyPoints={keyPoints}
+              onOpenKp={(kpId, section) => void navigate(kpHref(subjectId, kpId, section))}
+              onAddChild={(parentId) => setAdding({ parentId })}
+              onGenerate={(parentId) => setGenerating({ parentId })}
+              onEditKp={(id) => setDialog({ kind: "edit", id })}
+              onMoveKp={(id) => setDialog({ kind: "move", id })}
+              onDeleteKp={(id) => setDialog({ kind: "delete", id })}
+              onCompressKp={(id) => setDialog({ kind: "compress", id })}
+            />
+          </>
+        )}
       </div>
 
       {generating && (
@@ -191,10 +251,25 @@ function SubjectWorkspaceBody({ subjectId, activeKpId, children, subject }: Prop
           subjectTitle={subject.title}
           parentId={generating.parentId}
           parentTitle={keyPoints.find((kp) => kp.id === generating.parentId)?.title}
+          parentCovers={keyPoints.find((kp) => kp.id === generating.parentId)?.covers}
+          initialGuidance={generating.guidance}
+          initialTarget={generating.target}
           isOutline={generating.parentId === null && keyPoints.length === 0}
           open
           onClose={() => setGenerating(null)}
           onAccepted={(parentId) => useTreeStore.getState().setExpanded(parentId ?? SUBJECT_ROOT_ID, true)}
+        />
+      )}
+
+      {guideOpen && (
+        <GuideMeDialog
+          subjectId={subjectId}
+          subjectTitle={subject.title}
+          keyPoints={keyPoints}
+          open={guideOpen}
+          onClose={() => setGuideOpen(false)}
+          onOpenKp={(kpId, sec) => void navigate(kpHref(subjectId, kpId, sec))}
+          onExpandWithPrompt={(kpId, guidance, target) => setGenerating({ parentId: kpId, guidance, target })}
         />
       )}
 
@@ -221,6 +296,12 @@ function SubjectWorkspaceBody({ subjectId, activeKpId, children, subject }: Prop
             open={dialog?.kind === "delete"}
             onClose={() => setDialog(null)}
             onDeleted={onDeleted}
+          />
+          <CompressKeyPointDialog
+            subjectId={subjectId}
+            keyPoint={target}
+            open={dialog?.kind === "compress"}
+            onClose={() => setDialog(null)}
           />
         </>
       )}

@@ -48,20 +48,29 @@ export class DrizzleFlashcardsRepository implements FlashcardsRepository {
       .orderBy(desc(flashcards.createdAt));
   }
 
-  async insertFlashcard(input: { userId: string; kpId: string; type: FlashcardType; content: Record<string, unknown> }): Promise<FlashcardRow> {
+  async insertFlashcard(input: { userId: string; kpId: string; type: FlashcardType; content: Record<string, unknown>; notes: string }): Promise<FlashcardRow> {
     const [row] = await this.db.insert(flashcards).values(input).returning();
     if (!row) throw new Error("Insert returned no flashcard");
     return row;
   }
 
-  async updateFlashcard(id: string, input: { type: FlashcardType; content: Record<string, unknown> }): Promise<FlashcardRow> {
+  async updateFlashcard(id: string, input: { type: FlashcardType; content: Record<string, unknown>; notes: string }): Promise<FlashcardRow> {
     const [row] = await this.db
       .update(flashcards)
-      .set({ type: input.type, content: input.content, updatedAt: new Date() })
+      .set({ type: input.type, content: input.content, notes: input.notes, updatedAt: new Date() })
       .where(eq(flashcards.id, id))
       .returning();
     if (!row) throw new Error("Update returned no flashcard");
     return row;
+  }
+
+  async updateFlashcardNotes(userId: string, id: string, notes: string): Promise<FlashcardRow | null> {
+    const [row] = await this.db
+      .update(flashcards)
+      .set({ notes, updatedAt: new Date() })
+      .where(and(eq(flashcards.id, id), eq(flashcards.userId, userId)))
+      .returning();
+    return row ?? null;
   }
 
   async deleteFlashcard(userId: string, id: string): Promise<boolean> {

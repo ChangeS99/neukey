@@ -32,12 +32,13 @@ export type Flashcard = {
   kpId: string;
   type: FlashcardType;
   content: FlashcardContent;
+  notes: string;
   cards: CardSummary[];
   createdAt: string;
   updatedAt: string;
 };
 
-export type CreateFlashcardInput = { type: FlashcardType; content: FlashcardContent };
+export type CreateFlashcardInput = { type: FlashcardType; content: FlashcardContent; notes?: string };
 
 /** Where a generated draft came from. `id` is the source's id. */
 export type DraftSource = { kind: "note" | "record" | "subpoint"; id: string; title: string };
@@ -137,6 +138,7 @@ export type QueueItem = {
   state: CardState;
   dueAt: string;
   render: RenderedCard;
+  notes: string;
   /** ISO due date for each rating, from a preview at the time the queue was built. */
   nextDue: Record<"1" | "2" | "3" | "4", string>;
 };
@@ -214,6 +216,7 @@ function parseDownloadFilename(header: string | null, fallback: string): string 
 }
 
 export const flashcardsApi = {
+  get: (id: string) => unwrap<{ flashcard: Flashcard }>(api.get(`flashcards/${id}`)).then((r) => r.flashcard),
   listByKp: (kpId: string) =>
     unwrap<{ flashcards: Flashcard[] }>(api.get(`key-points/${kpId}/flashcards`)).then((r) => r.flashcards),
   create: (kpId: string, input: CreateFlashcardInput) =>
@@ -223,6 +226,8 @@ export const flashcardsApi = {
   /** Edits reconcile the cards by key, so review history on unchanged keys is kept. */
   update: (id: string, input: CreateFlashcardInput) =>
     unwrap<{ flashcard: Flashcard }>(api.put(`flashcards/${id}`, { json: input })).then((r) => r.flashcard),
+  updateNotes: (id: string, notes: string) =>
+    unwrap<{ flashcard: Flashcard }>(api.patch(`flashcards/${id}/notes`, { json: { notes } })).then((r) => r.flashcard),
   remove: (id: string) => api.delete(`flashcards/${id}`),
   bulkDelete: (ids: string[]) => unwrap<{ deleted: number }>(api.post("flashcards/bulk-delete", { json: { ids } })),
   exportFile: async (
@@ -299,6 +304,25 @@ export async function streamGenerateFlashcards(
         });
         break;
     }
+  }
+}
+
+export type ExplainMessage = { role: "user" | "assistant"; content: string };
+
+/** Streams a temporary AI explanation for one flashcard. */
+export async function explainFlashcard(
+  flashcardId: string,
+  body: { cardKey?: string; messages: ExplainMessage[] },
+  handlers: { onDelta: (text: string) => void; onDone?: () => void; onError?: (message: string) => void },
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await api.post(`flashcards/${flashcardId}/explain`, { json: body, signal, timeout: false });
+  if (!res.body) return;
+  for await (const { event, data } of readSse(res.body)) {
+    const payload = parsePayload(data);
+    if (event === "delta") handlers.onDelta(textOf(payload));
+    else if (event === "done") handlers.onDone?.();
+    else if (event === "error") handlers.onError?.(textOf(payload) || "Couldn't explain flashcard");
   }
 }
 

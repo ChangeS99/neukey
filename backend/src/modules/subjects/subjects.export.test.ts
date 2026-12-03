@@ -18,6 +18,8 @@ const kp = (id: string, parentId: string | null, title: string, description = ""
   parentId,
   title,
   description,
+  covers: [],
+  priority: "standard",
   position,
   createdAt: new Date("2026-01-01T00:00:00Z"),
 });

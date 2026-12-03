@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
-import type { GeneratedKeyPoint, KeyPointTreeItem } from "@/lib/api";
+import type { GeneratedCover, GeneratedKeyPoint, KeyPointTreeItem, KpPriority } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 type GeneratedTreeFormProps = {
@@ -11,7 +11,15 @@ type GeneratedTreeFormProps = {
   onAccept: (items: KeyPointTreeItem[]) => void;
 };
 
-type Row = { id: string; depth: number; title: string; description: string; hasChildren: boolean };
+type Row = {
+  id: string;
+  depth: number;
+  title: string;
+  description: string;
+  priority?: KpPriority;
+  covers?: GeneratedCover[];
+  hasChildren: boolean;
+};
 
 /** Indent per depth, in px. Guide lines sit under the centre of each level's toggle. */
 const INDENT = 20;
@@ -26,6 +34,8 @@ function flatten(items: GeneratedKeyPoint[], prefix: number[] = []): Row[] {
         depth: prefix.length,
         title: item.title,
         description: item.description,
+        priority: item.priority,
+        covers: item.covers,
         hasChildren: item.children.length > 0,
       },
       ...flatten(item.children, path),
@@ -55,6 +65,8 @@ function pickTicked(
       {
         title: titles[id].trim(),
         ...(description ? { description } : {}),
+        ...(item.priority ? { priority: item.priority } : {}),
+        ...(item.covers?.length ? { covers: item.covers } : {}),
         children: pickTicked(item.children, checked, titles, path),
       },
     ];
@@ -181,6 +193,19 @@ export function GeneratedTreeForm({ items, pending, onRegenerate, onAccept }: Ge
                 className="w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-sm font-medium outline-none focus:border-input focus:bg-background"
               />
               {row.description && <p className="px-1 text-xs text-muted-foreground">{row.description}</p>}
+              {row.covers && row.covers.length > 0 && (
+                <div className="mt-1 flex flex-wrap gap-1 px-1">
+                  {row.covers.map((c, idx) => (
+                    <span
+                      key={idx}
+                      title={c.description || undefined}
+                      className="rounded border bg-muted/40 px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                    >
+                      {c.title}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           </li>
         ))}

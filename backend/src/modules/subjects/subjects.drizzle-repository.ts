@@ -3,9 +3,9 @@ import { keyPoints } from "../key-points/key-points.schema";
 import { notes } from "../notes/notes.schema";
 import type { Cradle } from "@/container/cradle";
 import type { Database } from "@/database/client";
-import type { CreateSubjectDto, Subject, SubjectSummary, UpdateSubjectDto } from "./subjects.dto";
+import type { CreateSubjectDto, Subject, SubjectGuide, SubjectSummary, UpdateSubjectDto } from "./subjects.dto";
 import type { SubjectsRepository } from "./subjects.repository";
-import { subjects } from "./subjects.schema";
+import { subjectGuides, subjects, type SubjectGuideData } from "./subjects.schema";
 
 export class DrizzleSubjectsRepository implements SubjectsRepository {
   private readonly db: Database;
@@ -74,5 +74,46 @@ export class DrizzleSubjectsRepository implements SubjectsRepository {
       .where(and(eq(subjects.id, id), eq(subjects.userId, userId)))
       .returning({ id: subjects.id });
     return rows.length > 0;
+  }
+
+  async findGuide(userId: string, subjectId: string): Promise<SubjectGuide | null> {
+    const [row] = await this.db
+      .select()
+      .from(subjectGuides)
+      .where(and(eq(subjectGuides.subjectId, subjectId), eq(subjectGuides.userId, userId)));
+    if (!row) return null;
+    return {
+      id: row.id,
+      subjectId: row.subjectId,
+      guide: row.guide,
+      kpCountSnapshot: row.kpCountSnapshot,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  async upsertGuide(
+    userId: string,
+    subjectId: string,
+    guide: SubjectGuideData,
+    kpCountSnapshot: number,
+  ): Promise<SubjectGuide> {
+    const now = new Date();
+    const [row] = await this.db
+      .insert(subjectGuides)
+      .values({ userId, subjectId, guide, kpCountSnapshot, updatedAt: now })
+      .onConflictDoUpdate({
+        target: subjectGuides.subjectId,
+        set: { guide, kpCountSnapshot, updatedAt: now },
+      })
+      .returning();
+    return {
+      id: row!.id,
+      subjectId: row!.subjectId,
+      guide: row!.guide,
+      kpCountSnapshot: row!.kpCountSnapshot,
+      createdAt: row!.createdAt.toISOString(),
+      updatedAt: row!.updatedAt.toISOString(),
+    };
   }
 }

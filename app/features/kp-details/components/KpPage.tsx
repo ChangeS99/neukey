@@ -35,6 +35,8 @@ function KpPageContent({ subjectId, kpId, section }: Props) {
           parentId: null,
           title: subject.title,
           description: "The whole subject",
+          covers: [],
+          priority: "standard",
           position: 0,
           createdAt: subject.createdAt,
           noteCount: 0,

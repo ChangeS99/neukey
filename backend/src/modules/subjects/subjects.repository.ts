@@ -1,4 +1,5 @@
-import type { CreateSubjectDto, Subject, SubjectSummary, UpdateSubjectDto } from "./subjects.dto";
+import type { CreateSubjectDto, Subject, SubjectGuide, SubjectSummary, UpdateSubjectDto } from "./subjects.dto";
+import type { SubjectGuideData } from "./subjects.schema";
 
 export interface SubjectsRepository {
   listByUser(userId: string): Promise<Subject[]>;
@@ -9,4 +10,6 @@ export interface SubjectsRepository {
   update(userId: string, id: string, patch: UpdateSubjectDto): Promise<Subject | null>;
   /** Returns false when nothing matched. */
   delete(userId: string, id: string): Promise<boolean>;
+  findGuide(userId: string, subjectId: string): Promise<SubjectGuide | null>;
+  upsertGuide(userId: string, subjectId: string, guide: SubjectGuideData, kpCountSnapshot: number): Promise<SubjectGuide>;
 }

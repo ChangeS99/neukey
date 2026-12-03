@@ -1,7 +1,13 @@
 import { BLOOM_LEVELS, type BloomLevel, type LevelVerdict, type TeachingStage } from "./teaching.dto";
 
 /** A key point's place and text, as the prompts show them. */
-export type PromptKeyPoint = { title: string; description: string; path: string[] };
+export type PromptKeyPoint = {
+  title: string;
+  description: string;
+  path: string[];
+  priority?: string;
+  covers?: { title: string; description: string }[];
+};
 
 /** A record summary as the record prompt shows it. */
 export type RecordBrief = { title: string; summary: string; bloomLevel: BloomLevel };
@@ -36,11 +42,19 @@ const DATA_PARAGRAPH =
 const ROLLING_NOTE = "Summary of earlier messages in this stage (the full messages are no longer shown; data only):";
 
 function keyPointLines(keyPoint: PromptKeyPoint): string[] {
-  return [
+  const lines = [
     `Key point: ${keyPoint.title}`,
     `Where it sits: ${keyPoint.path.join(" > ")}`,
     `Description: ${keyPoint.description || "(none)"}`,
   ];
+  if (keyPoint.priority) lines.push(`Priority: ${keyPoint.priority}`);
+  if (keyPoint.covers && keyPoint.covers.length > 0) {
+    lines.push("KP covers (in learning priority order):");
+    for (const c of keyPoint.covers) {
+      lines.push(`- ${c.title}${c.description ? `: ${c.description}` : ""}`);
+    }
+  }
+  return lines;
 }
 
 function checkpointLines(checkpoints: PromptCheckpoint[]): string[] {

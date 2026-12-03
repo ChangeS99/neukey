@@ -2,6 +2,9 @@ import { api } from "./client";
 import { unwrap, unwrapWithMeta } from "./envelope";
 import { readSse } from "@/features/teaching/utility/sse";
 
+export type KpCoverItem = { id: string; title: string; description: string };
+export type KpPriority = "core" | "standard" | "deep";
+
 export type ApiKeyPoint = {
   id: string;
   subjectId: string;
@@ -9,6 +12,8 @@ export type ApiKeyPoint = {
   title: string;
   /** One-line summary shown on the graph box. */
   description: string;
+  covers: KpCoverItem[];
+  priority: KpPriority;
   position: number;
   createdAt: string;
   noteCount: number;
@@ -27,26 +32,62 @@ export type ApiRecentKeyPoint = {
   editedAt: string;
 };
 
-export type CreateKeyPointInput = { title: string; parentId: string | null; description?: string };
+export type CreateKeyPointInput = {
+  title: string;
+  parentId: string | null;
+  description?: string;
+  covers?: KpCoverItem[];
+  priority?: KpPriority;
+};
+
+export type GeneratedCover = { title: string; description: string };
 
 /** A key point in a bulk insert. Nested items are created under it. */
-export type KeyPointTreeItem = { title: string; description?: string; children?: KeyPointTreeItem[] };
+export type KeyPointTreeItem = {
+  title: string;
+  description?: string;
+  priority?: KpPriority;
+  covers?: GeneratedCover[];
+  children?: KeyPointTreeItem[];
+};
 
 /** A key point suggested by the LLM. Nothing is saved until it is posted to `createTree`. */
-export type GeneratedKeyPoint = { title: string; description: string; children: GeneratedKeyPoint[] };
+export type GeneratedKeyPoint = {
+  title: string;
+  description: string;
+  priority?: KpPriority;
+  covers?: GeneratedCover[];
+  children: GeneratedKeyPoint[];
+};
 
 export type GenerateCoverage = "standard" | "comprehensive" | "gaps";
+export type GenerateTarget = "nested" | "cover";
 
-export type GenerateKeyPointsInput = { parentId: string | null; guidance?: string; coverage?: GenerateCoverage };
+export type GenerateKeyPointsInput = {
+  parentId: string | null;
+  guidance?: string;
+  coverage?: GenerateCoverage;
+  target?: GenerateTarget;
+};
 
 /** The AI's opinion on whether a key point is worth expanding. "basic" means it can be studied as it is. */
 export type ExpandDepth = { verdict: "expand" | "basic"; reason: string; suggestedDescription?: string };
 
 export type GenerateKeyPointsResult = {
   mode: "outline" | "expand";
+  target?: GenerateTarget;
   items: GeneratedKeyPoint[];
+  covers?: GeneratedCover[];
+  opinion?: string;
   /** Only for a key point inside the tree, not for an outline or the subject's top level. */
   depth?: ExpandDepth;
+};
+
+export type CompressJudgeResult = {
+  verdict: "compress" | "keep_nested" | "partial";
+  reason: string;
+  warnings: string[];
+  covers: GeneratedCover[];
 };
 
 /** Payload of an SSE `error` event. */
@@ -67,6 +108,8 @@ export type CreateKeyPointTreeInput = { parentId: string | null; items: KeyPoint
 export type UpdateKeyPointInput = {
   title?: string;
   description?: string;
+  covers?: KpCoverItem[];
+  priority?: KpPriority;
   parentId?: string | null;
   position?: number;
 };
@@ -82,6 +125,10 @@ export const keyPointsApi = {
     unwrap<ApiKeyPoint[]>(api.post(`subjects/${subjectId}/key-points/bulk`, { json: input })),
   update: (id: string, input: UpdateKeyPointInput) =>
     unwrap<ApiKeyPoint>(api.patch(`key-points/${id}`, { json: input })),
+  judgeCompress: (id: string, signal?: AbortSignal) =>
+    unwrap<CompressJudgeResult>(api.post(`key-points/${id}/compress/judge`, { signal, timeout: false })),
+  compressToCover: (id: string, covers: GeneratedCover[]) =>
+    unwrap<ApiKeyPoint>(api.post(`key-points/${id}/compress`, { json: { covers } })),
   /** Resolves to how many nested key points were deleted along with it. */
   remove: (id: string) =>
     unwrapWithMeta<null, { removed: number }>(api.delete(`key-points/${id}`)).then((r) => ({
@@ -119,7 +166,14 @@ export async function streamGenerateKeyPoints(
       case "result":
         handlers.result?.({
           mode: payload.mode === "expand" ? "expand" : "outline",
+          target: payload.target === "cover" ? "cover" : "nested",
           items: toGenerated(payload.items),
+          covers: Array.isArray(payload.covers)
+            ? payload.covers
+                .filter((c): c is { title: string; description?: unknown } => Boolean(c && typeof c === "object" && typeof (c as { title?: unknown }).title === "string"))
+                .map((c) => ({ title: c.title, description: typeof c.description === "string" ? c.description : "" }))
+            : undefined,
+          opinion: typeof payload.opinion === "string" ? payload.opinion : undefined,
           depth: toDepth(payload.depth),
         });
         break;
@@ -167,6 +221,8 @@ function toGenerated(items: unknown): GeneratedKeyPoint[] {
   return (items as KeyPointTreeItem[]).map((item) => ({
     title: item.title,
     description: item.description ?? "",
+    ...(item.priority ? { priority: item.priority } : {}),
+    ...(item.covers?.length ? { covers: item.covers } : {}),
     children: toGenerated(item.children),
   }));
 }

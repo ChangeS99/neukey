@@ -4,13 +4,17 @@ import { collectJsonSteps } from "@/shared/llm/json";
 import { recordText } from "@/modules/flashcards/flashcards.generate";
 import { isVideoUrl, pickPages, readPages, searchWeb } from "@/shared/web/research";
 import { WebToolsError, type WebHit, type WebPage } from "@/shared/web/web-tools";
-import { buildGeneratePrompt, type PromptMaterial, type PromptParent } from "./key-points.generate-prompt";
+import { buildCompressJudgePrompt, buildGeneratePrompt, type PromptMaterial, type PromptParent } from "./key-points.generate-prompt";
 import {
+  llmCompressJudgeReply,
   llmTreeReply,
+  type CompressJudgeResult,
   type ExpandDepth,
   type GenerateCoverage,
   type GenerateEvent,
   type GenerateKeyPointsDto,
+  type GenerateTarget,
+  type GeneratedCover,
   type GeneratedKeyPoint,
   type KeyPoint,
   type CreateKeyPointTreeDto,
@@ -33,6 +37,7 @@ const MAX_ATTACHMENTS = 10;
 export type GenerationPlan = {
   userId: string;
   mode: "outline" | "expand";
+  target: GenerateTarget;
   subjectTitle: string;
   outline: string;
   parent?: PromptParent;
@@ -115,6 +120,7 @@ export class KeyPointsGenerator {
     const plan: GenerationPlan = {
       userId,
       mode,
+      target: dto.target,
       subjectTitle: subject.title,
       outline: outlineText(all),
       parent,
@@ -192,6 +198,7 @@ export class KeyPointsGenerator {
     const snippets = hits.slice(0, MAX_WEB_HITS).map((h) => ({ ...h, snippet: h.snippet.slice(0, MAX_SNIPPET) }));
     const { system, user } = buildGeneratePrompt({
       mode: plan.mode,
+      target: plan.target,
       subjectTitle: plan.subjectTitle,
       outline: plan.outline,
       parent: plan.parent,
@@ -215,7 +222,7 @@ export class KeyPointsGenerator {
       },
       llmTreeReply,
     );
-    let reply: { items: GeneratedKeyPoint[]; depth?: ExpandDepth } | undefined;
+    let reply: { items: GeneratedKeyPoint[]; covers?: GeneratedCover[]; opinion?: string; depth?: ExpandDepth } | undefined;
     while (!reply) {
       const step = await steps.next();
       if (step.done) reply = step.value;
@@ -223,6 +230,27 @@ export class KeyPointsGenerator {
     }
 
     yield { type: "status", text: "Checking the draft" };
+    const isCoverTarget = plan.mode === "expand" && plan.target === "cover" && Boolean(plan.parent?.path.length);
+    if (isCoverTarget) {
+      const covers = (reply.covers ?? [])
+        .map((c) => ({ title: clip(c.title, 200), description: clip(c.description, 2000) }))
+        .filter((c) => c.title.length > 0)
+        .slice(0, EXPAND_CAPS[plan.coverage]);
+      if (covers.length === 0 && plan.coverage !== "gaps") {
+        throw new BadGatewayError("The AI did not suggest any cover items, try again");
+      }
+      yield {
+        type: "result",
+        mode: plan.mode,
+        target: "cover",
+        items: [],
+        covers,
+        ...(reply.opinion ? { opinion: reply.opinion } : {}),
+      };
+      yield { type: "done" };
+      return;
+    }
+
     const items =
       plan.mode === "outline"
         ? cleanOutline(reply.items)
@@ -232,8 +260,73 @@ export class KeyPointsGenerator {
     if (items.length === 0 && depth?.verdict !== "basic" && plan.coverage !== "gaps") {
       throw new BadGatewayError("The AI did not suggest any key points, try again");
     }
-    yield { type: "result", mode: plan.mode, items, ...(depth ? { depth } : {}) };
+    yield {
+      type: "result",
+      mode: plan.mode,
+      target: "nested",
+      items,
+      ...(reply.opinion ? { opinion: reply.opinion } : {}),
+      ...(depth ? { depth } : {}),
+    };
     yield { type: "done" };
+  }
+
+  /** Evaluates whether a key point's nested children should be compressed into cover items. */
+  async judgeCompress(userId: string, kpId: string, signal: AbortSignal): Promise<CompressJudgeResult> {
+    const kp = await this.repo.findForUser(userId, kpId);
+    if (!kp) throw new NotFoundError("Key point");
+    const [all, noteCounts, attachmentCounts] = await Promise.all([
+      this.repo.listBySubject(kp.subjectId),
+      this.notes.countByKp(userId, kp.subjectId),
+      this.attachments.countByKp(userId, kp.subjectId),
+    ]);
+    const descendants: {
+      id: string;
+      title: string;
+      description: string;
+      noteCount: number;
+      sourceCount: number;
+      linkCount: number;
+      depth: number;
+    }[] = [];
+    const walk = (parentId: string, depth: number) => {
+      for (const child of childrenOf(all, parentId)) {
+        descendants.push({
+          id: child.id,
+          title: child.title,
+          description: child.description,
+          noteCount: noteCounts[child.id] ?? 0,
+          sourceCount: attachmentCounts[child.id]?.source ?? 0,
+          linkCount: attachmentCounts[child.id]?.link ?? 0,
+          depth,
+        });
+        walk(child.id, depth + 1);
+      }
+    };
+    walk(kpId, 1);
+    if (descendants.length === 0) throw new BadRequestError("This key point has no nested key points to compress");
+
+    const studyCounts = await this.repo.countStudyData(descendants.map((d) => d.id));
+    const { system, user } = buildCompressJudgePrompt({
+      parentTitle: kp.title,
+      parentDescription: kp.description,
+      children: descendants.map((d) => ({
+        ...d,
+        flashcardCount: studyCounts[d.id]?.flashcards ?? 0,
+        teachingRecordCount: studyCounts[d.id]?.teachingRecords ?? 0,
+      })),
+    });
+    const steps = collectJsonSteps(
+      this.llm,
+      { userId, system, messages: [{ role: "user", content: user }], maxTokens: 3000, json: { kind: "expand" }, signal },
+      llmCompressJudgeReply,
+    );
+    let reply: CompressJudgeResult | undefined;
+    while (!reply) {
+      const step = await steps.next();
+      if (step.done) reply = step.value;
+    }
+    return reply;
   }
 }
 

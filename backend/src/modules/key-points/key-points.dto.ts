@@ -1,9 +1,20 @@
 import { z } from "zod";
+import type { KpCoverItem, KpPriority } from "./key-points.schema";
+
+export const KP_PRIORITIES = ["core", "standard", "deep"] as const;
+
+export const kpCoverItemDto = z.object({
+  id: z.string().min(1).max(100),
+  title: z.string().trim().min(1).max(200),
+  description: z.string().max(2000).default(""),
+});
 
 export const createKeyPointDto = z.object({
   parentId: z.string().uuid().nullable().optional(),
   title: z.string().trim().min(1).max(200),
   description: z.string().max(2000).optional(),
+  covers: z.array(kpCoverItemDto).max(50).optional(),
+  priority: z.enum(KP_PRIORITIES).optional(),
 });
 export type CreateKeyPointDto = z.infer<typeof createKeyPointDto>;
 
@@ -11,6 +22,8 @@ export const updateKeyPointDto = z
   .object({
     title: z.string().trim().min(1).max(200),
     description: z.string().max(2000),
+    covers: z.array(kpCoverItemDto).max(50),
+    priority: z.enum(KP_PRIORITIES),
     /** Moves the key point under another one (null for top level). */
     parentId: z.string().uuid().nullable(),
     position: z.number().int().min(0),
@@ -19,12 +32,34 @@ export const updateKeyPointDto = z
   .refine((v) => Object.keys(v).length > 0, "Nothing to update");
 export type UpdateKeyPointDto = z.infer<typeof updateKeyPointDto>;
 
+export const compressKeyPointsDto = z.object({
+  covers: z
+    .array(
+      z.object({
+        title: z.string().trim().min(1).max(200),
+        description: z.string().max(2000).default(""),
+      }),
+    )
+    .min(1)
+    .max(50),
+});
+export type CompressKeyPointsDto = z.infer<typeof compressKeyPointsDto>;
+
+export type CompressJudgeResult = {
+  verdict: "compress" | "keep_nested" | "partial";
+  reason: string;
+  warnings: string[];
+  covers: { title: string; description: string }[];
+};
+
 export type KeyPoint = {
   id: string;
   subjectId: string;
   parentId: string | null;
   title: string;
   description: string;
+  covers: KpCoverItem[];
+  priority: KpPriority;
   position: number;
   createdAt: Date;
 };
@@ -51,19 +86,30 @@ export type KeyPointWithPath = KeyPoint & { path: string[] };
 export const GENERATE_COVERAGE = ["standard", "comprehensive", "gaps"] as const;
 export type GenerateCoverage = (typeof GENERATE_COVERAGE)[number];
 
+export const GENERATE_TARGET = ["nested", "cover"] as const;
+export type GenerateTarget = (typeof GENERATE_TARGET)[number];
+
 export const generateKeyPointsDto = z.object({
   parentId: z.string().uuid().nullable().default(null),
   guidance: z.string().trim().max(500).optional(),
   coverage: z.enum(GENERATE_COVERAGE).default("standard"),
+  target: z.enum(GENERATE_TARGET).default("nested"),
 });
 export type GenerateKeyPointsDto = z.infer<typeof generateKeyPointsDto>;
 
-export type GeneratedKeyPoint = { title: string; description: string; children: GeneratedKeyPoint[] };
+export type GeneratedCover = { title: string; description: string };
+export type GeneratedKeyPoint = {
+  title: string;
+  description: string;
+  priority?: KpPriority;
+  covers?: GeneratedCover[];
+  children: GeneratedKeyPoint[];
+};
 /** One event of a generation stream. `type` is the SSE event name; `error` is sent by the stream helper. */
 export type GenerateEvent =
   | { type: "status"; text: string }
   | { type: "notice"; text: string }
-  | { type: "result"; mode: "outline" | "expand"; items: GeneratedKeyPoint[]; depth?: ExpandDepth }
+  | { type: "result"; mode: "outline" | "expand"; target?: GenerateTarget; items: GeneratedKeyPoint[]; covers?: GeneratedCover[]; opinion?: string; depth?: ExpandDepth }
   | { type: "done" };
 
 /** One node of a bulk-created tree. Recursive, so it is built with z.lazy. */
@@ -71,6 +117,11 @@ const keyPointTreeItem: z.ZodType<GeneratedKeyPoint> = z.lazy(() =>
   z.object({
     title: z.string().trim().min(1).max(200),
     description: z.string().max(2000).default(""),
+    priority: z.enum(KP_PRIORITIES).optional(),
+    covers: z
+      .array(z.object({ title: z.string().trim().min(1).max(200), description: z.string().max(2000).default("") }))
+      .max(50)
+      .optional(),
     children: z.array(keyPointTreeItem).default([]),
   }),
 );
@@ -99,6 +150,14 @@ export const createKeyPointTreeDto = z
   });
 export type CreateKeyPointTreeDto = z.infer<typeof createKeyPointTreeDto>;
 
+const llmCover = z.object({
+  title: z.string(),
+  description: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? ""),
+});
+
 /** The model's reply. Lenient: null/missing description or children become empty; malformed items are dropped. */
 const llmItem: z.ZodType<GeneratedKeyPoint> = z.lazy(() =>
   z.object({
@@ -107,6 +166,20 @@ const llmItem: z.ZodType<GeneratedKeyPoint> = z.lazy(() =>
       .string()
       .nullish()
       .transform((v) => v ?? ""),
+    priority: z
+      .string()
+      .nullish()
+      .transform((v): KpPriority | undefined => {
+        const s = v?.trim().toLowerCase();
+        return s === "core" || s === "standard" || s === "deep" ? s : undefined;
+      }),
+    covers: z
+      .array(llmCover.catch(null as unknown as { title: string; description: string }))
+      .nullish()
+      .transform((list) => {
+        const clean = (list ?? []).filter((x): x is { title: string; description: string } => x !== null);
+        return clean.length > 0 ? clean : undefined;
+      }),
     children: z
       .array(llmItem.catch(null as unknown as GeneratedKeyPoint))
       .nullish()
@@ -140,6 +213,34 @@ export const llmTreeReply = z.preprocess(
       .array(llmItem.catch(null as unknown as GeneratedKeyPoint))
       .nullish()
       .transform((list) => (list ?? []).filter((x): x is GeneratedKeyPoint => x !== null)),
+    covers: z
+      .array(llmCover.catch(null as unknown as { title: string; description: string }))
+      .nullish()
+      .transform((list) => {
+        const clean = (list ?? []).filter((x): x is { title: string; description: string } => x !== null);
+        return clean.length > 0 ? clean : undefined;
+      })
+      .optional(),
+    opinion: z
+      .string()
+      .nullish()
+      .transform((v) => v?.trim() || undefined)
+      .optional(),
     depth: llmDepth.optional().catch(undefined),
   }),
 );
+
+export const llmCompressJudgeReply = z.object({
+  verdict: z
+    .string()
+    .transform((v): CompressJudgeResult["verdict"] => {
+      const s = v.trim().toLowerCase();
+      return s === "compress" || s === "partial" ? s : "keep_nested";
+    }),
+  reason: z.string().default(""),
+  warnings: z.array(z.string()).nullish().transform((v) => v ?? []),
+  covers: z
+    .array(llmCover.catch(null as unknown as { title: string; description: string }))
+    .nullish()
+    .transform((list) => (list ?? []).filter((x): x is { title: string; description: string } => x !== null)),
+});

@@ -1,11 +1,15 @@
-import { and, asc, desc, eq, isNull, ne, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { attachments } from "../attachments/attachments.schema";
+import { flashcards } from "../flashcards/flashcards.schema";
 import { notes } from "../notes/notes.schema";
+import { teachingRecords, teachingSessions } from "../teaching/teaching.schema";
 import type { Cradle } from "@/container/cradle";
 import type { Database } from "@/database/client";
 import { subjects } from "../subjects/subjects.schema";
 import type { GeneratedKeyPoint, KeyPoint, RecentRow, UpdateKeyPointDto } from "./key-points.dto";
 import type { KeyPointsRepository } from "./key-points.repository";
-import { keyPoints } from "./key-points.schema";
+import { keyPoints, type KpCoverItem, type KpPriority } from "./key-points.schema";
 
 export class DrizzleKeyPointsRepository implements KeyPointsRepository {
   private readonly db: Database;
@@ -55,6 +59,8 @@ export class DrizzleKeyPointsRepository implements KeyPointsRepository {
     parentId: string | null;
     title: string;
     description: string;
+    covers: KpCoverItem[];
+    priority: KpPriority;
     position: number;
   }): Promise<KeyPoint> {
     const [row] = await this.db.insert(keyPoints).values(input).returning();
@@ -85,9 +91,22 @@ export class DrizzleKeyPointsRepository implements KeyPointsRepository {
       const rows: KeyPoint[] = [];
       const insert = async (nodes: GeneratedKeyPoint[], parent: string | null, start: number) => {
         for (const [i, n] of nodes.entries()) {
+          const covers: KpCoverItem[] = (n.covers ?? []).map((c) => ({
+            id: randomUUID(),
+            title: c.title,
+            description: c.description ?? "",
+          }));
           const [row] = await tx
             .insert(keyPoints)
-            .values({ subjectId, parentId: parent, title: n.title, description: n.description, position: start + i })
+            .values({
+              subjectId,
+              parentId: parent,
+              title: n.title,
+              description: n.description,
+              covers,
+              priority: n.priority ?? "standard",
+              position: start + i,
+            })
             .returning();
           rows.push(row!);
           await insert(n.children, row!.id, 0);
@@ -95,6 +114,55 @@ export class DrizzleKeyPointsRepository implements KeyPointsRepository {
       };
       await insert(items, parentId, startPosition);
       return rows;
+    });
+  }
+
+  async countStudyData(kpIds: string[]): Promise<Record<string, { flashcards: number; teachingRecords: number }>> {
+    if (kpIds.length === 0) return {};
+    const [fcRows, trRows] = await Promise.all([
+      this.db
+        .select({ kpId: flashcards.kpId, n: sql<number>`count(*)::int` })
+        .from(flashcards)
+        .where(inArray(flashcards.kpId, kpIds))
+        .groupBy(flashcards.kpId),
+      this.db
+        .select({ kpId: teachingRecords.kpId, n: sql<number>`count(*)::int` })
+        .from(teachingRecords)
+        .where(inArray(teachingRecords.kpId, kpIds))
+        .groupBy(teachingRecords.kpId),
+    ]);
+    const out: Record<string, { flashcards: number; teachingRecords: number }> = {};
+    for (const r of fcRows) out[r.kpId] = { flashcards: r.n, teachingRecords: 0 };
+    for (const r of trRows) {
+      out[r.kpId] = { flashcards: out[r.kpId]?.flashcards ?? 0, teachingRecords: r.n };
+    }
+    return out;
+  }
+
+  compressChildren(id: string, covers: KpCoverItem[]): Promise<KeyPoint | null> {
+    return this.db.transaction(async (tx) => {
+      const subRows = await tx.execute<{ id: string }>(sql`
+        WITH RECURSIVE sub AS (
+          SELECT kp.id FROM key_points kp WHERE kp.parent_id = ${id}
+          UNION ALL
+          SELECT c.id FROM key_points c JOIN sub s ON c.parent_id = s.id
+        )
+        SELECT id FROM sub
+      `);
+      const descendantIds = subRows.map((r) => r.id);
+      if (descendantIds.length > 0) {
+        await tx.update(flashcards).set({ kpId: id }).where(inArray(flashcards.kpId, descendantIds));
+        await tx.update(notes).set({ kpId: id }).where(inArray(notes.kpId, descendantIds));
+        await tx.update(attachments).set({ kpId: id }).where(inArray(attachments.kpId, descendantIds));
+        await tx.update(teachingRecords).set({ kpId: id }).where(inArray(teachingRecords.kpId, descendantIds));
+        await tx
+          .update(teachingSessions)
+          .set({ kpId: id })
+          .where(and(inArray(teachingSessions.kpId, descendantIds), ne(teachingSessions.status, "active")));
+      }
+      await tx.delete(keyPoints).where(eq(keyPoints.parentId, id));
+      const [row] = await tx.update(keyPoints).set({ covers }).where(eq(keyPoints.id, id)).returning();
+      return row ?? null;
     });
   }
 

@@ -18,6 +18,7 @@ export const flashcards = pgTable(
       .references(() => keyPoints.id, { onDelete: "cascade" }),
     type: text("type").$type<FlashcardType>().notNull(),
     content: jsonb("content").$type<Record<string, unknown>>().notNull(),
+    notes: text("notes").notNull().default(""),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { BookOpen, FileText, FolderInput, GraduationCap, Link2, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { BookOpen, FileText, FolderInput, GraduationCap, Link2, Minimize2, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import type { KpSection } from "@/lib/stores/tabs";
 
 const ITEMS: { section: KpSection; label: string; icon: typeof FileText }[] = [
@@ -13,10 +13,12 @@ type Props = {
   x: number;
   y: number;
   isRoot: boolean;
+  hasChildren?: boolean;
   onSelect: (section: KpSection) => void;
   onAdd: () => void;
   onGenerate?: () => void;
   generateLabel?: string;
+  onCompress?: () => void;
   onEdit?: () => void;
   onMove?: () => void;
   onDelete?: () => void;
@@ -28,10 +30,12 @@ export function NodeMenu({
   x,
   y,
   isRoot,
+  hasChildren = false,
   onSelect,
   onAdd,
   onGenerate,
   generateLabel,
+  onCompress,
   onEdit,
   onMove,
   onDelete,
@@ -136,6 +140,20 @@ export function NodeMenu({
             <FolderInput className="size-4 text-muted-foreground" aria-hidden />
             Move to...
           </button>
+          {hasChildren && onCompress && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onCompress();
+                onClose();
+              }}
+              className={item}
+            >
+              <Minimize2 className="size-4 text-muted-foreground" aria-hidden />
+              Compress to cover...
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"

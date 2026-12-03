@@ -22,7 +22,7 @@ const FORECAST_DAYS = 30;
 const STATE_NAMES: CardState[] = ["new", "learning", "review", "relearning"];
 
 type CardWithFlashcard = { card: FlashcardCardRow; flashcard: FlashcardRow };
-type PreparedCard = { type: FlashcardType; content: Record<string, unknown>; fresh: NewCardRow[] };
+type PreparedCard = { type: FlashcardType; content: Record<string, unknown>; notes: string; fresh: NewCardRow[] };
 
 function toCardSummary(card: FlashcardCardRow): CardSummary {
   const fsrs = card.fsrs as FsrsCard;
@@ -43,6 +43,7 @@ function toFlashcard(row: FlashcardRow, cards: FlashcardCardRow[]): Flashcard {
     kpId: row.kpId,
     type: row.type,
     content: row.content,
+    notes: row.notes,
     cards: cards.map(toCardSummary),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -97,9 +98,10 @@ export class FlashcardsService {
   async create(userId: string, kpId: string, body: FlashcardBody): Promise<Flashcard> {
     await this.requireKeyPoint(userId, kpId);
     const content = parseContent(body.type, body.content);
+    const notes = body.notes ?? "";
     const fresh = await this.newCards(pluginFor(body.type).cardKeys(content), new Date());
     return this.repo.runInTransaction(async (tx) => {
-      const row = await tx.insertFlashcard({ userId, kpId, type: body.type, content });
+      const row = await tx.insertFlashcard({ userId, kpId, type: body.type, content, notes });
       const cards = await tx.insertCards(row.id, userId, fresh);
       return toFlashcard(row, cards);
     });
@@ -122,7 +124,7 @@ export class FlashcardsService {
     return this.repo.runInTransaction(async (tx) => {
       const out: Flashcard[] = [];
       for (const card of prepared) {
-        const row = await tx.insertFlashcard({ userId, kpId, type: card.type, content: card.content });
+        const row = await tx.insertFlashcard({ userId, kpId, type: card.type, content: card.content, notes: card.notes });
         const cards = await tx.insertCards(row.id, userId, card.fresh);
         out.push(toFlashcard(row, cards));
       }
@@ -146,11 +148,17 @@ export class FlashcardsService {
     const kept = existing.filter((c) => keys.includes(c.key));
     const added = await this.newCards(keys.filter((k) => !existingKeys.has(k)), new Date());
     return this.repo.runInTransaction(async (tx) => {
-      const row = await tx.updateFlashcard(id, { type: body.type, content });
+      const row = await tx.updateFlashcard(id, { type: body.type, content, notes: body.notes ?? "" });
       await tx.deleteCards(removed);
       const inserted = await tx.insertCards(id, userId, added);
       return toFlashcard(row, [...kept, ...inserted]);
     });
+  }
+
+  async updateNotes(userId: string, id: string, notes: string): Promise<Flashcard> {
+    const row = await this.repo.updateFlashcardNotes(userId, id, notes);
+    if (!row) throw new NotFoundError("Flashcard");
+    return toFlashcard(row, await this.repo.listCards([row.id]));
   }
 
   async delete(userId: string, id: string): Promise<void> {
@@ -363,7 +371,7 @@ export class FlashcardsService {
   private async prepareCard(body: FlashcardBody): Promise<PreparedCard> {
     const content = parseContent(body.type, body.content);
     const fresh = await this.newCards(pluginFor(body.type).cardKeys(content), new Date());
-    return { type: body.type, content, fresh };
+    return { type: body.type, content, notes: body.notes ?? "", fresh };
   }
 
   private async newCards(keys: string[], now: Date): Promise<NewCardRow[]> {
@@ -405,6 +413,7 @@ export class FlashcardsService {
       state: STATE_NAMES[row.card.state] ?? "new",
       dueAt: row.card.dueAt.toISOString(),
       render: pluginFor(row.flashcard.type).render(row.flashcard.content, row.card.key),
+      notes: row.flashcard.notes,
       nextDue: { "1": iso(preview["1"]), "2": iso(preview["2"]), "3": iso(preview["3"]), "4": iso(preview["4"]) },
     };
   }

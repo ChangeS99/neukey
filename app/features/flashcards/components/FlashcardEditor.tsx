@@ -45,7 +45,9 @@ export function FlashcardEditor({ kpId, flashcard, initial: draft, onSaved, onCl
     if (draft) return formFromFlashcard(draft.type, asRecord(draft.content));
     return EMPTY_FORM;
   });
+  const [notesBaseline] = useState(() => flashcard?.notes ?? "");
   const [values, setValues] = useState<FormValues>(baseline);
+  const [notes, setNotes] = useState(notesBaseline);
   const [submitted, setSubmitted] = useState(false);
   const [check, setCheck] = useState<FactCheckResult | null>(null);
   const create = useCreateFlashcard(kpId);
@@ -54,7 +56,7 @@ export function FlashcardEditor({ kpId, flashcard, initial: draft, onSaved, onCl
   const saving = create.isPending || update.isPending;
   const errors = validateForm(values);
   const shown: FormErrors = submitted ? errors : {};
-  const isDirty = JSON.stringify(values) !== JSON.stringify(baseline);
+  const isDirty = JSON.stringify(values) !== JSON.stringify(baseline) || notes !== notesBaseline;
   const id = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const typeRef = useRef<HTMLButtonElement>(null);
@@ -73,7 +75,7 @@ export function FlashcardEditor({ kpId, flashcard, initial: draft, onSaved, onCl
     setSubmitted(true);
     if (Object.keys(errors).length > 0 || saving) return;
     const type = values.type;
-    const input = { type, content: toContent(values) };
+    const input = { type, content: toContent(values), notes };
     let saved: Flashcard;
     try {
       saved = flashcard ? await update.mutateAsync({ id: flashcard.id, input }) : await create.mutateAsync(input);
@@ -84,6 +86,7 @@ export function FlashcardEditor({ kpId, flashcard, initial: draft, onSaved, onCl
     if (andAdd) {
       // Keep the chosen type so a batch of similar cards is quick to enter.
       setValues({ ...EMPTY_FORM, type });
+      setNotes("");
       setSubmitted(false);
       typeRef.current?.focus();
     } else {
@@ -242,6 +245,13 @@ export function FlashcardEditor({ kpId, flashcard, initial: draft, onSaved, onCl
             ? "No cards yet. Add a gap first."
             : `Makes ${count} ${count === 1 ? "card" : "cards"}`}
         </p>
+
+        <RichTextField
+          id={`${id}-notes`}
+          label="Notes (optional, shown on reveal)"
+          value={notes}
+          onChange={setNotes}
+        />
 
         {check && <FactCheckPanel result={check} onUseSuggestion={useSuggestion} />}
 

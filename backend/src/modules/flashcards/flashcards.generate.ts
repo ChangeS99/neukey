@@ -5,7 +5,7 @@ import { pathTo } from "@/modules/key-points/key-points.service";
 import { BadGatewayError, NotFoundError } from "@/shared/errors";
 import { collectJsonSteps } from "@/shared/llm/json";
 import { buildFlashcardsPrompt, type MaterialSource } from "./flashcards.generate-prompt";
-import { llmFlashcardsSchema, type Draft, type DraftSource, type FactCheck, type FlashcardsEvent, type GenerateFlashcardsBody } from "./flashcards.dto";
+import { llmFlashcardsSchema, type Draft, type DraftSource, type ExplainEvent, type ExplainFlashcardBody, type FactCheck, type FlashcardsEvent, type GenerateFlashcardsBody } from "./flashcards.dto";
 import { InvalidFlashcardContentError, NoMaterialError } from "./flashcards.errors";
 import type { CheckMaterial, FlashcardFactChecker } from "./flashcards.factcheck";
 import type { CheckCardInput, MaterialSource as Source } from "./flashcards.generate-prompt";
@@ -100,6 +100,7 @@ export type GenerationPlan = {
   userId: string;
   kpTitle: string;
   path: string[];
+  covers: { title: string; description: string }[];
   sources: MaterialSource[];
   refs: Map<string, DraftSource>;
   count: number | "auto";
@@ -189,6 +190,7 @@ export class FlashcardGenerator {
       userId,
       kpTitle: kp.title,
       path,
+      covers: kp.covers,
       sources,
       refs,
       count: dto.count,
@@ -244,6 +246,7 @@ export class FlashcardGenerator {
     const { system, user } = buildFlashcardsPrompt({
       kpTitle: plan.kpTitle,
       path: plan.path,
+      covers: plan.covers,
       sources: plan.sources,
       count: plan.count,
       types: plan.types,
@@ -291,5 +294,47 @@ export class FlashcardGenerator {
     }));
     yield { type: "result", drafts };
     yield { type: "done" };
+  }
+
+  /** Stateless per-card explanation stream for the review sidebar. */
+  async prepareExplain(
+    userId: string,
+    flashcardId: string,
+    body: ExplainFlashcardBody,
+  ): Promise<{ events: (signal: AbortSignal) => AsyncGenerator<ExplainEvent> }> {
+    const row = await this.flashcards.findFlashcard(userId, flashcardId);
+    if (!row) throw new NotFoundError("Flashcard");
+    const kp = await this.keyPoints.findForUser(userId, row.kpId);
+    const notes = kp ? await this.notes.listByKp(userId, kp.id) : [];
+    const summary = summarizeExistingCard(row.type, row.content) ?? JSON.stringify(row.content);
+    const system = [
+      "You are a concise, helpful study tutor explaining a flashcard to a learner.",
+      "Explain why the answer is right, clarify common misconceptions, and connect it to the key point.",
+      "Keep explanations clear and formatted in Markdown (bold, lists, inline code, or math where helpful).",
+      "",
+      `Key point: ${kp?.title ?? "Unknown"}`,
+      kp?.description ? `Description: ${kp.description}` : "",
+      `Flashcard (${row.type}): ${summary}`,
+      row.notes ? `Existing card note:\n${row.notes}` : "",
+      notes.length > 0 ? `Key point notes:\n${notes.slice(0, 3).map((n) => n.contentText.slice(0, 800)).join("\n---\n")}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const messages =
+      body.messages.length > 0
+        ? body.messages
+        : [{ role: "user" as const, content: "Explain this flashcard clearly and concisely." }];
+
+    const llm = this.llm;
+    return {
+      events: async function* (signal: AbortSignal): AsyncGenerator<ExplainEvent> {
+        for await (const text of llm.stream({ userId, system, messages, signal })) {
+          if (signal.aborted) break;
+          yield { type: "delta", text };
+        }
+        yield { type: "done" };
+      },
+    };
   }
 }

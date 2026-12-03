@@ -16,6 +16,8 @@ export class SubjectsRouter {
       .post("/", this.controller.create)
       .get("/:id", this.controller.get)
       .get("/:id/export", this.controller.export)
+      .get("/:id/guide", this.controller.getGuide)
+      .post("/:id/guide", this.controller.generateGuide)
       .patch("/:id", this.controller.update)
       .delete("/:id", this.controller.delete);
   }

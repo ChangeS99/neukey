@@ -9,6 +9,7 @@ import type { KpSection } from "@/lib/stores/tabs";
 import { useGraphLayout } from "../hooks/use-graph-layout";
 import { connectorPath, useGraphAnimation } from "../hooks/use-graph-animation";
 import { resolveExpanded, SUBJECT_ROOT_ID } from "../utility/expansion";
+import { KeyPointDetailsDialog } from "./dialog/KeyPointDetailsDialog";
 import { KeyPointBox } from "./KeyPointBox";
 import type { BoxData } from "./KeyPointBox";
 import { NodeMenu } from "./NodeMenu";
@@ -25,6 +26,7 @@ type Props = {
   onEditKp: (kpId: string) => void;
   onMoveKp: (kpId: string) => void;
   onDeleteKp: (kpId: string) => void;
+  onCompressKp?: (kpId: string) => void;
   /** Floating UI drawn over the canvas, such as the empty-state card or the add panel. */
   overlay?: ReactNode;
 };
@@ -88,6 +90,7 @@ export function KeyPointGraph({
   onEditKp,
   onMoveKp,
   onDeleteKp,
+  onCompressKp,
   overlay,
 }: Props) {
   const model = useMemo(() => buildGraphModel(subjectTitle, keyPoints), [subjectTitle, keyPoints]);
@@ -97,7 +100,9 @@ export function KeyPointGraph({
   const expandedMap = useTreeStore((s) => s.expanded);
   const setExpanded = useTreeStore((s) => s.setExpanded);
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [inspectId, setInspectId] = useState<string | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
+  const inspectedBox = inspectId ? model.boxes[inspectId] : undefined;
 
   const depthOf = (id: string) => {
     let d = 0;
@@ -146,6 +151,7 @@ export function KeyPointGraph({
               expanded={expanded}
               onToggle={() => setExpanded(id, !expanded)}
               onLeaf={() => toast(`"${model.boxes[id].title}" is the last key point on this branch`, { id: "leaf-kp" })}
+              onInspect={() => setInspectId(id)}
               onMenu={(x, y) => setMenu({ id, x, y })}
             />
           );
@@ -156,14 +162,25 @@ export function KeyPointGraph({
           x={menu.x}
           y={menu.y}
           isRoot={menu.id === SUBJECT_ROOT_ID}
+          hasChildren={model.boxes[menu.id]?.hasChildren}
           onSelect={(section) => onOpenKp(menu.id, section)}
           onAdd={() => onAddChild(menu.id === SUBJECT_ROOT_ID ? null : menu.id)}
           onGenerate={() => onGenerate(menu.id === SUBJECT_ROOT_ID ? null : menu.id)}
           generateLabel={menu.id === SUBJECT_ROOT_ID && keyPoints.length === 0 ? "Generate outline" : undefined}
+          onCompress={onCompressKp ? () => onCompressKp(menu.id) : undefined}
           onEdit={() => onEditKp(menu.id)}
           onMove={() => onMoveKp(menu.id)}
           onDelete={() => onDeleteKp(menu.id)}
           onClose={closeMenu}
+        />
+      )}
+      {inspectedBox && (
+        <KeyPointDetailsDialog
+          box={inspectedBox}
+          keyPoints={keyPoints}
+          open
+          onClose={() => setInspectId(null)}
+          onCompress={onCompressKp ? () => onCompressKp(inspectedBox.id) : undefined}
         />
       )}
     </>

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import type React from "react";
 import type { ReactNode } from "react";
 import { CircleHelp, Maximize, Minus, Plus } from "lucide-react";
 import type { ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
@@ -10,15 +11,27 @@ import { COMPACT_BELOW_SCALE, MAX_SCALE, MIN_SCALE } from "../utility/semantic-z
 const HELP_TEXT = "Click a box to expand it. Drag to pan, Ctrl + scroll or the buttons to zoom.";
 
 /** Zoom buttons plus a `?` tooltip explaining how to move around the graph. */
-function ZoomControls() {
+function ZoomControls({ width, height, frameRef }: { width: number; height: number; frameRef: React.RefObject<HTMLDivElement | null> }) {
   const { zoomIn, zoomOut, centerView } = useControls();
+  const fitToView = () => {
+    const el = frameRef.current;
+    if (!el || width <= 0 || height <= 0) {
+      centerView(1, 200);
+      return;
+    }
+    const pad = 64;
+    const scaleX = el.clientWidth / (width + pad);
+    const scaleY = el.clientHeight / (height + pad);
+    const fitScale = Math.min(1, Math.max(MIN_SCALE, Math.min(scaleX, scaleY)));
+    centerView(fitScale, 200);
+  };
   const btn = "rounded-md p-1.5 text-muted-foreground hover:bg-muted";
   return (
     <div className="absolute right-2 top-2 z-10 flex gap-0.5 rounded-lg border bg-background p-0.5">
       <button type="button" aria-label="Zoom out" className={btn} onClick={() => zoomOut(0.3)}>
         <Minus className="size-4" aria-hidden />
       </button>
-      <button type="button" aria-label="Fit to view" className={btn} onClick={() => centerView(1, 200)}>
+      <button type="button" aria-label="Fit to view" className={btn} onClick={fitToView}>
         <Maximize className="size-4" aria-hidden />
       </button>
       <button type="button" aria-label="Zoom in" className={btn} onClick={() => zoomIn(0.3)}>
@@ -98,7 +111,7 @@ export function ZoomViewport({ width, height, overlay, children }: Props) {
           panning={{ velocityDisabled: true, excluded: ["graph-box", "canvas-overlay"] }}
           onTransform={(_, state) => setCompact(state.scale < COMPACT_BELOW_SCALE)}
         >
-          <ZoomControls />
+          <ZoomControls width={width} height={height} frameRef={frame} />
           <TransformComponent wrapperStyle={{ width: "100%", height: "100%" }}>
             <div style={{ width, height }} className="relative m-8">
               {children}

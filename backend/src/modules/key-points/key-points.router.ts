@@ -20,6 +20,8 @@ export class KeyPointsRouter {
       .get("/key-points/recent", this.controller.recent)
       .get("/key-points/:id", this.controller.get)
       .patch("/key-points/:id", this.controller.update)
+      .post("/key-points/:id/compress/judge", this.controller.judgeCompress)
+      .post("/key-points/:id/compress", this.controller.compress)
       .delete("/key-points/:id", this.controller.delete);
   }
 }

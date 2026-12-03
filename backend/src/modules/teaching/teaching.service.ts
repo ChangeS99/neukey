@@ -300,7 +300,7 @@ export class TeachingService {
       const messages = await this.repo.listMessages(sessionId);
       if (!messages.some((m) => m.role === "user")) throw new BadRequestError("Answer at least one question before finishing");
       const kp = await this.keyPoints.get(userId, session.kpId);
-      const keyPoint = { title: kp.title, description: kp.description, path: kp.path };
+      const keyPoint = { title: kp.title, description: kp.description, path: kp.path, priority: kp.priority, covers: kp.covers };
       try {
         await this.checkpointStage(userId, session, kp, session.level);
       } catch (err) {
@@ -708,7 +708,7 @@ export class TeachingService {
     signal: AbortSignal;
   }): AsyncGenerator<TeachingEvent> {
     const { userId, kp, sessionId, context, level, history, checkpoints, movedFrom, rolling, nudge, signal } = input;
-    const keyPoint = { title: kp.title, description: kp.description, path: kp.path };
+    const keyPoint = { title: kp.title, description: kp.description, path: kp.path, priority: kp.priority, covers: kp.covers };
     const system =
       level === "review"
         ? buildReviewSystemPrompt({ keyPoint, context, checkpoints, movedFrom, rolling })

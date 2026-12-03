@@ -30,7 +30,7 @@ export default function Page() {
         : { href: "/", label: "Back to subjects" };
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-4">
+    <div className="mx-auto flex max-w-6xl flex-col gap-4">
       <a
         href={back.href}
         className="-ml-1.5 inline-flex w-fit items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"

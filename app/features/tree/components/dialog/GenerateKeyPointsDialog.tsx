@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Check, Circle, Layers, Loader2, Minus, RotateCcw, Sparkles, Square } from "lucide-react";
 import { Modal } from "@/components/Modal";
-import type { ExpandDepth, GenerateCoverage, KeyPointTreeItem } from "@/lib/api";
+import type { ExpandDepth, GenerateCoverage, GenerateTarget, GeneratedCover, KeyPointTreeItem, KpCoverItem } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useCreateKeyPointTree, useGenerateStream, useUpdateKeyPoint } from "../../hooks/use-key-points";
 import { GeneratedTreeForm } from "../forms/GeneratedTreeForm";
@@ -11,6 +11,9 @@ type GenerateKeyPointsDialogProps = {
   subjectTitle: string;
   parentId: string | null;
   parentTitle?: string;
+  parentCovers?: KpCoverItem[];
+  initialGuidance?: string;
+  initialTarget?: GenerateTarget;
   isOutline: boolean;
   open: boolean;
   onClose: () => void;
@@ -25,6 +28,9 @@ export function GenerateKeyPointsDialog({
   subjectTitle,
   parentId,
   parentTitle,
+  parentCovers = [],
+  initialGuidance,
+  initialTarget,
   isOutline,
   onAccepted,
 }: GenerateKeyPointsDialogProps) {
@@ -45,6 +51,9 @@ export function GenerateKeyPointsDialog({
       <GenerateKeyPointsForm
         isOutline={isOutline}
         parentId={parentId}
+        parentCovers={parentCovers}
+        initialGuidance={initialGuidance}
+        initialTarget={initialTarget}
         onClose={onClose}
         onAccepted={onAccepted}
         stream={stream}
@@ -62,6 +71,9 @@ type UpdateKeyPoint = ReturnType<typeof useUpdateKeyPoint>;
 type GenerateKeyPointsFormProps = {
   isOutline: boolean;
   parentId: string | null;
+  parentCovers: KpCoverItem[];
+  initialGuidance?: string;
+  initialTarget?: GenerateTarget;
   onClose: () => void;
   onAccepted: (parentId: string | null) => void;
   stream: GenerateStream;
@@ -92,14 +104,19 @@ const FOCUS_CHIPS = [
   "Prerequisites",
 ];
 
-function GenerateKeyPointsForm({ isOutline, parentId, onClose, onAccepted, stream, create, update }: GenerateKeyPointsFormProps) {
-  const [guidance, setGuidance] = useState("");
+function GenerateKeyPointsForm({ isOutline, parentId, parentCovers, initialGuidance, initialTarget, onClose, onAccepted, stream, create, update }: GenerateKeyPointsFormProps) {
+  const [guidance, setGuidance] = useState(initialGuidance ?? "");
   const [coverage, setCoverage] = useState<GenerateCoverage>("standard");
+  const [target, setTarget] = useState<GenerateTarget>(initialTarget ?? "nested");
   const { running, steps, notices, result, error, elapsed, run, stop } = stream;
   const busy = running || create.isPending || update.isPending;
 
   const generate = () =>
-    void run({ parentId, guidance: guidance.trim() || undefined, ...(isOutline ? {} : { coverage }) });
+    void run({
+      parentId,
+      guidance: guidance.trim() || undefined,
+      ...(isOutline ? {} : { coverage, ...(parentId ? { target } : {}) }),
+    });
 
   const addFocusChip = (chip: string) => {
     setGuidance((prev) => {
@@ -130,6 +147,55 @@ function GenerateKeyPointsForm({ isOutline, parentId, onClose, onAccepted, strea
         }
       }
     : undefined;
+
+  const acceptCovers = async (covers: GeneratedCover[]) => {
+    if (!parentId || covers.length === 0) return;
+    try {
+      const merged: KpCoverItem[] = [
+        ...parentCovers,
+        ...covers.map((c) => ({ id: crypto.randomUUID(), title: c.title, description: c.description })),
+      ];
+      await update.mutateAsync({ id: parentId, input: { covers: merged } });
+      onClose();
+    } catch {
+      // The mutation's onError already shows a toast.
+    }
+  };
+
+  const targetSelector = !isOutline && parentId !== null && (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-sm font-medium">Output</span>
+      <div className="inline-flex w-fit rounded-md border bg-muted/40 p-0.5">
+        {(
+          [
+            { value: "nested", label: "Nested key points" },
+            { value: "cover", label: "KP cover" },
+          ] as const
+        ).map((opt) => {
+          const active = target === opt.value;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              disabled={running}
+              onClick={() => setTarget(opt.value)}
+              className={cn(
+                "rounded px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-60",
+                active ? "bg-background text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {target === "cover"
+          ? "Adds structured cover items inside this key point without deepening the graph."
+          : "Adds child key points below this key point in the graph."}
+      </p>
+    </div>
+  );
 
   const coverageSelector = !isOutline && (
     <div className="flex flex-col gap-1.5">
@@ -218,6 +284,7 @@ function GenerateKeyPointsForm({ isOutline, parentId, onClose, onAccepted, strea
     return (
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted-foreground">{isOutline ? OUTLINE_COPY : EXPAND_COPY}</p>
+        {targetSelector}
         {coverageSelector}
         <div className="flex flex-col gap-1.5">
           <label className="flex flex-col gap-1.5 text-sm font-medium">
@@ -247,13 +314,27 @@ function GenerateKeyPointsForm({ isOutline, parentId, onClose, onAccepted, strea
       <details className="text-sm">
         <summary className="cursor-pointer text-muted-foreground">Coverage & guidance</summary>
         <div className="mt-2 flex flex-col gap-3">
+          {targetSelector}
           {coverageSelector}
           {guidanceInput}
           {focusChips}
         </div>
       </details>
+      {result.opinion && (
+        <div className="rounded-md border border-primary/30 bg-primary/5 p-3 text-xs leading-relaxed text-foreground">
+          <span className="font-medium">AI opinion: </span>
+          {result.opinion}
+        </div>
+      )}
       {result.depth && <DepthVerdict depth={result.depth} busy={busy} onUpdateDescription={updateDescription} />}
-      {result.items.length === 0 ? (
+      {result.target === "cover" ? (
+        <GeneratedCoversForm
+          covers={result.covers ?? []}
+          pending={busy}
+          onRegenerate={generate}
+          onAccept={acceptCovers}
+        />
+      ) : result.items.length === 0 ? (
         <div className="flex flex-col items-start gap-3">
           <p className="text-sm text-muted-foreground">
             {result.depth?.verdict === "basic"
@@ -381,5 +462,63 @@ function StepRow({ row }: { row: StepRowData }) {
       {state === "skipped" && <Minus className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
       <span>{row.text ?? row.label}</span>
     </li>
+  );
+}
+
+function GeneratedCoversForm({
+  covers,
+  pending,
+  onRegenerate,
+  onAccept,
+}: {
+  covers: GeneratedCover[];
+  pending: boolean;
+  onRegenerate: () => void;
+  onAccept: (covers: GeneratedCover[]) => void;
+}) {
+  const [selected, setSelected] = useState<boolean[]>(() => covers.map(() => true));
+  const chosen = covers.filter((_, i) => selected[i]);
+
+  if (covers.length === 0) {
+    return (
+      <div className="flex flex-col items-start gap-3">
+        <p className="text-sm text-muted-foreground">No new cover items were suggested.</p>
+        <button type="button" onClick={onRegenerate} disabled={pending} className={secondaryButton}>
+          <RotateCcw className="size-4" aria-hidden />
+          Regenerate
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <ul className="flex max-h-72 flex-col gap-2 overflow-y-auto">
+        {covers.map((c, i) => (
+          <li key={i} className="flex items-start gap-2 rounded-lg border bg-background px-3 py-2">
+            <input
+              type="checkbox"
+              checked={selected[i] ?? false}
+              onChange={() => setSelected((s) => s.map((v, j) => (j === i ? !v : v)))}
+              className="mt-1 size-4 shrink-0 accent-primary"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium leading-snug">{c.title}</p>
+              {c.description && <p className="mt-0.5 text-xs text-muted-foreground">{c.description}</p>}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" onClick={onRegenerate} disabled={pending} className={secondaryButton}>
+          <RotateCcw className="size-4" aria-hidden />
+          Regenerate
+        </button>
+        <button type="button" onClick={() => onAccept(chosen)} disabled={pending || chosen.length === 0} className={primaryButton}>
+          <Check className="size-4" aria-hidden />
+          {pending ? "Saving…" : `Add to covers (${chosen.length})`}
+        </button>
+      </div>
+    </div>
   );
 }

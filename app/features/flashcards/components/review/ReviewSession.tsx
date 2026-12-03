@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
-import type { QueueItem, QueueMode, Rating, ReviewResult } from "@/lib/api/flashcards";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { errorMessage } from "@/lib/api";
+import { flashcardsApi, type Flashcard, type QueueItem, type QueueMode, type Rating, type ReviewResult } from "@/lib/api/flashcards";
 import { cn } from "@/lib/utils";
 import { useFlashcardQueue, useUndoReview } from "../../hooks/use-flashcards";
+import { FlashcardEditor } from "../FlashcardEditor";
+import { ExplainSidebar } from "./ExplainSidebar";
 import { ReviewCard } from "./ReviewCard";
 
 type Props = { subjectId?: string; kpId?: string; mode?: QueueMode };
@@ -20,6 +25,8 @@ export function ReviewSession({ subjectId, kpId, mode = "all" }: Props) {
   const [done, setDone] = useState<Done[]>([]);
   const [cycle, setCycle] = useState(0);
   const [announce, setAnnounce] = useState("");
+  const [explainOpen, setExplainOpen] = useState(false);
+  const [editing, setEditing] = useState<Flashcard | null>(null);
   const retried = useRef(false);
   const { data, isFetching, refetch } = queue;
 
@@ -37,7 +44,21 @@ export function ReviewSession({ subjectId, kpId, mode = "all" }: Props) {
   const onAnswered = (item: QueueItem, result: ReviewResult) => {
     setDone((d) => [...d, { item, reviewId: result.review.id, rating: result.review.rating }]);
     setPending((p) => (p ? p.filter((x) => x.cardId !== item.cardId) : p));
+    setExplainOpen(false);
     setAnnounce(`Saved: ${RATING_NAMES[result.review.rating]}.`);
+  };
+
+  const onNotesSaved = (flashcardId: string, notes: string) => {
+    setPending((p) => (p ? p.map((x) => (x.flashcardId === flashcardId ? { ...x, notes } : x)) : p));
+    setDone((d) => d.map((entry) => (entry.item.flashcardId === flashcardId ? { ...entry, item: { ...entry.item, notes } } : entry)));
+  };
+
+  const openEdit = async (flashcardId: string) => {
+    try {
+      setEditing(await flashcardsApi.get(flashcardId));
+    } catch (err) {
+      toast.error(await errorMessage(err, "Couldn't load flashcard"));
+    }
   };
 
   const onUndo = async () => {
@@ -77,7 +98,7 @@ export function ReviewSession({ subjectId, kpId, mode = "all" }: Props) {
   if (!current) return <Summary done={done} empty={done.length === 0} mode={mode} />;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={cn("mx-auto flex w-full flex-col gap-4", explainOpen ? "max-w-6xl" : "max-w-2xl")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <p className="text-sm text-muted-foreground tabular-nums">
@@ -103,7 +124,48 @@ export function ReviewSession({ subjectId, kpId, mode = "all" }: Props) {
         {announce}
       </p>
 
-      <ReviewCard key={`${current.cardId}-${cycle}`} item={current} onAnswered={onAnswered} />
+      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+        <div className="min-w-0 flex-1">
+          <ReviewCard
+            key={`${current.cardId}-${cycle}`}
+            item={current}
+            onAnswered={onAnswered}
+            onEdit={() => void openEdit(current.flashcardId)}
+            onExplain={() => setExplainOpen((v) => !v)}
+            explaining={explainOpen}
+          />
+        </div>
+        <ExplainSidebar
+          item={current}
+          open={explainOpen}
+          onClose={() => setExplainOpen(false)}
+          onNotesSaved={onNotesSaved}
+        />
+      </div>
+
+      {editing && (
+        <Dialog open onOpenChange={(next) => !next && setEditing(null)}>
+          <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto" aria-describedby={undefined}>
+            <DialogHeader>
+              <DialogTitle>Edit flashcard</DialogTitle>
+            </DialogHeader>
+            <FlashcardEditor
+              kpId={editing.kpId}
+              flashcard={editing}
+              onSaved={(saved) => {
+                onNotesSaved(saved.id, saved.notes);
+                void refetch().then((res) => {
+                  const fresh = res.data?.items.find((x) => x.flashcardId === saved.id && x.key === current.key);
+                  if (fresh) {
+                    setPending((p) => (p ? p.map((x) => (x.cardId === fresh.cardId ? fresh : x)) : p));
+                  }
+                });
+              }}
+              onClose={() => setEditing(null)}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }

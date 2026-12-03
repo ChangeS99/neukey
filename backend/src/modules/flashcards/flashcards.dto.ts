@@ -4,8 +4,30 @@ import { FLASHCARD_TYPES, type FlashcardType, type GradeResult, type RenderedCar
 export const flashcardBodyDto = z.object({
   type: z.enum(FLASHCARD_TYPES),
   content: z.unknown(),
+  notes: z.string().max(20_000).optional().default(""),
 });
 export type FlashcardBody = z.infer<typeof flashcardBodyDto>;
+
+export const flashcardNotesDto = z.object({
+  notes: z.string().max(20_000),
+});
+export type FlashcardNotesBody = z.infer<typeof flashcardNotesDto>;
+
+export const explainFlashcardDto = z.object({
+  cardKey: z.string().max(200).optional(),
+  messages: z
+    .array(
+      z.object({
+        role: z.enum(["user", "assistant"]),
+        content: z.string().min(1).max(10_000),
+      }),
+    )
+    .max(30)
+    .default([]),
+});
+export type ExplainFlashcardBody = z.infer<typeof explainFlashcardDto>;
+
+export type ExplainEvent = { type: "delta"; text: string } | { type: "done" };
 
 const rating = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]);
 
@@ -64,6 +86,7 @@ export type Flashcard = {
   kpId: string;
   type: FlashcardType;
   content: Record<string, unknown>;
+  notes: string;
   cards: CardSummary[];
   createdAt: string;
   updatedAt: string;
@@ -79,6 +102,7 @@ export type QueueItem = {
   state: CardState;
   dueAt: string;
   render: RenderedCard;
+  notes: string;
   nextDue: { "1": string; "2": string; "3": string; "4": string };
 };
 

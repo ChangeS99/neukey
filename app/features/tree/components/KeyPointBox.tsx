@@ -1,4 +1,4 @@
-import { BookOpen, FileText, Link2, MoreHorizontal, Network } from "lucide-react";
+import { BookOpen, FileText, Link2, Maximize2, MoreHorizontal, Network } from "lucide-react";
 import { NODE_H, NODE_W } from "@/lib/domain/graph-layout";
 import { useUiStore } from "@/lib/stores/ui";
 import { useViewportStore } from "@/lib/stores/viewport";
@@ -26,6 +26,7 @@ type Props = {
   onToggle: () => void;
   /** Leaf boxes have nothing to expand; the graph tells the user it's the last one. */
   onLeaf: () => void;
+  onInspect: () => void;
   onMenu: (x: number, y: number) => void;
 };
 
@@ -40,7 +41,7 @@ function Stat({ icon: Icon, value, label }: { icon: typeof FileText; value: numb
 }
 
 /** One key point (or the subject itself) drawn as a graph box. */
-export function KeyPointBox({ boxRef, data, x, y, opacity, expanded, onToggle, onLeaf, onMenu }: Props) {
+export function KeyPointBox({ boxRef, data, x, y, opacity, expanded, onToggle, onLeaf, onInspect, onMenu }: Props) {
   const selected = useUiStore((s) => s.selectedNodeId === data.id);
   const selectNode = useUiStore((s) => s.selectNode);
   const compact = useViewportStore((s) => s.compact);
@@ -95,20 +96,35 @@ export function KeyPointBox({ boxRef, data, x, y, opacity, expanded, onToggle, o
           {data.isRoot && <BookOpen className="size-4 shrink-0 text-primary" aria-hidden />}
           <span className="truncate">{data.title}</span>
         </span>
-        <button
-          type="button"
-          aria-label={`Options for ${data.title}`}
-          aria-haspopup="menu"
-          onClick={(e) => {
-            e.stopPropagation();
-            selectNode(data.id);
-            const r = e.currentTarget.getBoundingClientRect();
-            onMenu(r.left, r.bottom + 4);
-          }}
-          className="graph-box rounded-md p-0.5 text-muted-foreground hover:bg-muted"
-        >
-          <MoreHorizontal className="size-4" aria-hidden />
-        </button>
+        <div className="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            aria-label={`Details for ${data.title}`}
+            title="View details"
+            onClick={(e) => {
+              e.stopPropagation();
+              selectNode(data.id);
+              onInspect();
+            }}
+            className="graph-box rounded-md p-0.5 text-muted-foreground hover:bg-muted"
+          >
+            <Maximize2 className="size-3.5" aria-hidden />
+          </button>
+          <button
+            type="button"
+            aria-label={`Options for ${data.title}`}
+            aria-haspopup="menu"
+            onClick={(e) => {
+              e.stopPropagation();
+              selectNode(data.id);
+              const r = e.currentTarget.getBoundingClientRect();
+              onMenu(r.left, r.bottom + 4);
+            }}
+            className="graph-box rounded-md p-0.5 text-muted-foreground hover:bg-muted"
+          >
+            <MoreHorizontal className="size-4" aria-hidden />
+          </button>
+        </div>
       </div>
       {!compact && (
         <>

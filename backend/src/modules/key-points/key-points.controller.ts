@@ -3,7 +3,7 @@ import type { Cradle } from "@/container/cradle";
 import type { AppContext } from "@/shared/http/app-env";
 import { streamEvents } from "@/shared/http/event-stream";
 import { jsonBody, uuidParam } from "@/shared/http/params";
-import { createKeyPointDto, createKeyPointTreeDto, generateKeyPointsDto, updateKeyPointDto } from "./key-points.dto";
+import { compressKeyPointsDto, createKeyPointDto, createKeyPointTreeDto, generateKeyPointsDto, updateKeyPointDto } from "./key-points.dto";
 import type { KeyPointsGenerator } from "./key-points.generate";
 import type { KeyPointsService } from "./key-points.service";
 
@@ -45,4 +45,12 @@ export class KeyPointsController {
     const removed = await this.service.delete(c.get("userId"), uuidParam(c, "id"));
     return ok(c, null, { message: "Key point deleted", meta: { removed } });
   };
+
+  judgeCompress = async (c: AppContext) =>
+    ok(c, await this.generator.judgeCompress(c.get("userId"), uuidParam(c, "id"), c.req.raw.signal));
+
+  compress = async (c: AppContext) =>
+    ok(c, await this.service.compress(c.get("userId"), uuidParam(c, "id"), await jsonBody(c, compressKeyPointsDto)), {
+      message: "Compressed nested key points into covers",
+    });
 }

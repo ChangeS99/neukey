@@ -87,6 +87,21 @@ export function KpDetailsView({ subjectId, keyPoint, ancestors, descendantCount,
         {keyPoint.description && (
           <p className="hidden text-sm text-muted-foreground md:block">{keyPoint.description}</p>
         )}
+        {keyPoint.covers?.length > 0 && (
+          <details className="mt-1 rounded-lg border bg-muted/20 px-3 py-2 text-sm">
+            <summary className="cursor-pointer select-none text-xs font-medium text-muted-foreground hover:text-foreground">
+              What this covers ({keyPoint.covers.length})
+            </summary>
+            <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
+              {keyPoint.covers.map((c) => (
+                <li key={c.id} className="rounded border bg-background px-2.5 py-1.5">
+                  <p className="text-xs font-medium leading-snug">{c.title}</p>
+                  {c.description && <p className="mt-0.5 text-[11px] text-muted-foreground">{c.description}</p>}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </header>
 
       {keyPoint.description && (

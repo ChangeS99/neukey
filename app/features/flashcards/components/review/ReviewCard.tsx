@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { FormEvent } from "react";
+import { MoreHorizontal, Pencil, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { CardResponse, GradeResult, QueueItem, Rating, ReviewResult, Segment } from "@/lib/api/flashcards";
 import { cn } from "@/lib/utils";
 import { useCheckAnswer, useReviewCard } from "../../hooks/use-flashcards";
@@ -31,10 +33,13 @@ type Props = {
   item: QueueItem;
   /** Called with the saved review once the server accepts it. */
   onAnswered: (item: QueueItem, result: ReviewResult) => void;
+  onEdit?: () => void;
+  onExplain?: () => void;
+  explaining?: boolean;
 };
 
 /** One card: reveal mode (show, then rate 1 to 4), type mode (type, check, continue), or choice mode (pick, continue). */
-export function ReviewCard({ item, onAnswered }: Props) {
+export function ReviewCard({ item, onAnswered, onEdit, onExplain, explaining = false }: Props) {
   const { render } = item;
   const isType = render.mode === "type";
   const isChoice = render.mode === "choice";
@@ -102,7 +107,7 @@ export function ReviewCard({ item, onAnswered }: Props) {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || busy) return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (target?.closest("input, textarea, select, [contenteditable='true'], [role='dialog']")) return;
       const onControl = !!target?.closest("button, a");
       if (isChoice && phase === "question" && /^[1-6]$/.test(e.key)) {
         const displayIdx = Number(e.key) - 1;
@@ -147,7 +152,36 @@ export function ReviewCard({ item, onAnswered }: Props) {
 
   return (
     <article aria-label="Flashcard" className="flex flex-col gap-6 rounded-xl border bg-card p-5 sm:p-8">
-      <p className="text-xs text-muted-foreground">{item.kpTitle}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="min-w-0 truncate text-xs text-muted-foreground">{item.kpTitle}</p>
+        <div className="flex shrink-0 items-center gap-1">
+          {shownAnswer && onExplain && (
+            <Button type="button" variant={explaining ? "secondary" : "outline"} size="sm" className="h-7 px-2 text-xs" onClick={onExplain}>
+              <Sparkles className="size-3.5" aria-hidden />
+              Explain
+            </Button>
+          )}
+          {onEdit && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Card options"
+                  className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <MoreHorizontal className="size-4" aria-hidden />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={onEdit}>
+                  <Pencil className="size-4" aria-hidden />
+                  Edit
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
+      </div>
 
       {isType ? (
         <form onSubmit={onCheck} className="flex flex-col gap-6" aria-describedby={`${item.cardId}-help`}>
@@ -212,6 +246,13 @@ export function ReviewCard({ item, onAnswered }: Props) {
             <SegmentsView segments={render.answer} />
           </div>
           {render.extra && <p className="text-sm text-muted-foreground whitespace-pre-wrap">{render.extra}</p>}
+        </div>
+      )}
+
+      {shownAnswer && item.notes.trim() !== "" && (
+        <div className="rounded-lg border bg-muted/30 px-4 py-3">
+          <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Note</p>
+          <FlashcardRichText text={item.notes} className="text-sm" />
         </div>
       )}
 

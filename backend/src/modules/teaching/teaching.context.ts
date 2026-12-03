@@ -148,7 +148,11 @@ const byOrder = (a: KeyPointListItem, b: KeyPointListItem): number =>
   a.position - b.position || a.createdAt.getTime() - b.createdAt.getTime();
 
 function formatTreeItem(item: KeyPointListItem, prefix: string, records: LatestRecordRow[], indent = ""): string {
-  const head = `${indent}${prefix}${item.title}`;
+  const meta: string[] = [];
+  if (item.priority && item.priority !== "standard") meta.push(`priority: ${item.priority}`);
+  if (item.covers?.length) meta.push(`covers (${item.covers.length}): ${cut(item.covers.map((c) => c.title).join(", "), 200)}`);
+  const metaText = meta.length > 0 ? ` [${meta.join("; ")}]` : "";
+  const head = `${indent}${prefix}${item.title}${metaText}`;
   const record = records.find((r) => r.kpId === item.id);
   if (!record) return `${head} - not taught yet. Covers: ${cut(item.description || "(no description)", 300)}`;
   const gaps = record.gaps.length > 0 ? `\n${indent}   Gaps: ${record.gaps.join("; ")}` : "";

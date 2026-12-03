@@ -26,6 +26,8 @@ export class FlashcardsRouter {
       .get("/subjects/:subjectId/flashcards/stats", this.controller.stats)
       .get("/flashcards/:id", this.controller.get)
       .put("/flashcards/:id", this.controller.update)
+      .patch("/flashcards/:id/notes", this.controller.updateNotes)
+      .post("/flashcards/:id/explain", this.controller.explain)
       .delete("/flashcards/:id", this.controller.delete)
       .patch("/flashcard-cards/:id", this.controller.suspend)
       .post("/flashcard-cards/:id/check", this.controller.check)

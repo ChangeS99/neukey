@@ -3,7 +3,7 @@ import type { AppContext } from "@/shared/http/app-env";
 import { jsonBody, queryParams, uuidParam } from "@/shared/http/params";
 import { streamEvents } from "@/shared/http/event-stream";
 import { created, ok } from "@/shared/http/response";
-import { bulkDeleteFlashcardsDto, checkDto, exportFlashcardsQueryDto, flashcardBodyDto, flashcardsBulkDto, generateFlashcardsDto, queueQueryDto, reviewDto, suspendDto } from "./flashcards.dto";
+import { bulkDeleteFlashcardsDto, checkDto, explainFlashcardDto, exportFlashcardsQueryDto, flashcardBodyDto, flashcardNotesDto, flashcardsBulkDto, generateFlashcardsDto, queueQueryDto, reviewDto, suspendDto } from "./flashcards.dto";
 import type { FlashcardGenerator } from "./flashcards.generate";
 import type { FlashcardsService } from "./flashcards.service";
 
@@ -49,6 +49,16 @@ export class FlashcardsController {
 
   update = async (c: AppContext) =>
     ok(c, { flashcard: await this.service.update(c.get("userId"), uuidParam(c, "id"), await jsonBody(c, flashcardBodyDto)) }, { message: "Flashcard saved" });
+
+  updateNotes = async (c: AppContext) => {
+    const body = await jsonBody(c, flashcardNotesDto);
+    return ok(c, { flashcard: await this.service.updateNotes(c.get("userId"), uuidParam(c, "id"), body.notes) }, { message: "Note saved" });
+  };
+
+  explain = async (c: AppContext) => {
+    const run = await this.generator.prepareExplain(c.get("userId"), uuidParam(c, "id"), await jsonBody(c, explainFlashcardDto));
+    return streamEvents(c, run.events);
+  };
 
   delete = async (c: AppContext) => {
     await this.service.delete(c.get("userId"), uuidParam(c, "id"));

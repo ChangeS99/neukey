@@ -17,6 +17,7 @@ export type MaterialSource = {
 export type FlashcardsPromptInput = {
   kpTitle: string;
   path: string[];
+  covers?: { title: string; description: string }[];
   sources: MaterialSource[];
   /** A number makes exactly that many cards; "auto" lets the material decide, up to 30. */
   count: number | "auto";
@@ -108,6 +109,9 @@ export function buildFlashcardsPrompt(input: FlashcardsPromptInput): { system: s
       : `Make exactly ${input.count} cards, each on a different idea of this key point. Use only these types:`;
   const body = [
     header(input.kpTitle, input.path),
+    input.covers?.length
+      ? `KP covers (ensure cards test these subtopics):\n${input.covers.map((c) => `- ${c.title}${c.description ? `: ${c.description}` : ""}`).join("\n")}`
+      : "",
     `${countLine}\n${shapes}`,
     "Source labels: N = note, R = teaching record, S = sub-point note.",
     existing

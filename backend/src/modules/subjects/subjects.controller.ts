@@ -34,4 +34,11 @@ export class SubjectsController {
     c.header("Content-Disposition", `attachment; filename="${filename}"`);
     return c.body(content, 200);
   };
+
+  getGuide = async (c: AppContext) => ok(c, await this.service.getGuide(c.get("userId"), uuidParam(c, "id")));
+
+  generateGuide = async (c: AppContext) =>
+    ok(c, await this.service.generateGuide(c.get("userId"), uuidParam(c, "id"), c.req.raw.signal), {
+      message: "Study guide updated",
+    });
 }

@@ -1,5 +1,25 @@
 import { useEffect, useId, useState } from "react";
-import { Check, Code2, Copy, GitBranch } from "lucide-react";
+import { Check, Code2, Copy, GitBranch, Maximize2, Minus, Plus, RotateCcw } from "lucide-react";
+import { TransformComponent, TransformWrapper, useControls } from "react-zoom-pan-pinch";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+
+function ZoomControls() {
+  const { zoomIn, zoomOut, resetTransform } = useControls();
+  const btn = "rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground";
+  return (
+    <div className="absolute right-3 top-3 z-10 flex gap-0.5 rounded-lg border bg-background/95 p-0.5 shadow-sm backdrop-blur">
+      <button type="button" aria-label="Zoom out" onClick={() => zoomOut(0.3)} className={btn}>
+        <Minus className="size-4" aria-hidden />
+      </button>
+      <button type="button" aria-label="Reset zoom" onClick={() => resetTransform(200)} className={btn}>
+        <RotateCcw className="size-4" aria-hidden />
+      </button>
+      <button type="button" aria-label="Zoom in" onClick={() => zoomIn(0.3)} className={btn}>
+        <Plus className="size-4" aria-hidden />
+      </button>
+    </div>
+  );
+}
 
 type MermaidBlockProps = {
   code: string;
@@ -14,6 +34,7 @@ export function MermaidBlock({ code, streaming = false }: MermaidBlockProps) {
   const [svg, setSvg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     if (streaming) return;
@@ -67,23 +88,34 @@ export function MermaidBlock({ code, streaming = false }: MermaidBlockProps) {
         </div>
         <div className="flex items-center gap-1">
           {!streaming && !error && svg && (
-            <button
-              type="button"
-              onClick={() => setView((v) => (v === "diagram" ? "code" : "diagram"))}
-              className="inline-flex items-center gap-1 rounded px-2 py-0.5 hover:bg-accent hover:text-foreground"
-            >
-              {view === "diagram" ? (
-                <>
-                  <Code2 className="size-3.5" aria-hidden />
-                  Code
-                </>
-              ) : (
-                <>
-                  <GitBranch className="size-3.5" aria-hidden />
-                  Diagram
-                </>
-              )}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setExpanded(true)}
+                aria-label="Expand diagram"
+                className="inline-flex items-center gap-1 rounded px-2 py-0.5 hover:bg-accent hover:text-foreground"
+              >
+                <Maximize2 className="size-3.5" aria-hidden />
+                Expand
+              </button>
+              <button
+                type="button"
+                onClick={() => setView((v) => (v === "diagram" ? "code" : "diagram"))}
+                className="inline-flex items-center gap-1 rounded px-2 py-0.5 hover:bg-accent hover:text-foreground"
+              >
+                {view === "diagram" ? (
+                  <>
+                    <Code2 className="size-3.5" aria-hidden />
+                    Code
+                  </>
+                ) : (
+                  <>
+                    <GitBranch className="size-3.5" aria-hidden />
+                    Diagram
+                  </>
+                )}
+              </button>
+            </>
           )}
           <button
             type="button"
@@ -106,6 +138,30 @@ export function MermaidBlock({ code, streaming = false }: MermaidBlockProps) {
           // SVG is produced by mermaid with securityLevel: "strict".
           dangerouslySetInnerHTML={{ __html: svg }}
         />
+      )}
+      {expanded && svg && (
+        <Dialog open={expanded} onOpenChange={setExpanded}>
+          <DialogContent className="flex h-[85vh] max-w-5xl flex-col gap-3 p-4 sm:w-[95vw]" aria-describedby={undefined}>
+            <DialogHeader>
+              <DialogTitle>Mermaid diagram</DialogTitle>
+            </DialogHeader>
+            <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg border bg-muted/20">
+              <TransformWrapper minScale={0.25} maxScale={4} centerOnInit>
+                <ZoomControls />
+                <TransformComponent
+                  wrapperStyle={{ width: "100%", height: "100%" }}
+                  contentClass="flex min-h-full min-w-full items-center justify-center p-6"
+                >
+                  <div
+                    className="[&_svg]:max-w-none"
+                    // SVG is produced by mermaid with securityLevel: "strict".
+                    dangerouslySetInnerHTML={{ __html: svg }}
+                  />
+                </TransformComponent>
+              </TransformWrapper>
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

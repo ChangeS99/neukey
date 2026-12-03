@@ -1,9 +1,10 @@
+import { randomUUID } from "node:crypto";
 import type { Cradle } from "@/container/cradle";
 import { BadRequestError, NotFoundError } from "@/shared/errors";
 import type { AttachmentsRepository } from "../attachments/attachments.repository";
 import type { NotesRepository } from "../notes/notes.repository";
 import type { SubjectsRepository } from "../subjects/subjects.repository";
-import type { CreateKeyPointDto, KeyPoint, KeyPointListItem, KeyPointWithPath, RecentKeyPoint, UpdateKeyPointDto } from "./key-points.dto";
+import type { CompressKeyPointsDto, CreateKeyPointDto, KeyPoint, KeyPointListItem, KeyPointWithPath, RecentKeyPoint, UpdateKeyPointDto } from "./key-points.dto";
 import type { KeyPointsRepository } from "./key-points.repository";
 
 export class KeyPointsService {
@@ -78,14 +79,28 @@ export class KeyPointsService {
       parentId,
       title: input.title,
       description: input.description ?? "",
+      covers: input.covers ?? [],
+      priority: input.priority ?? "standard",
       position: nextPosition(all, parentId),
     });
+  }
+
+  async compress(userId: string, id: string, input: CompressKeyPointsDto): Promise<KeyPoint> {
+    const kp = await this.repo.findForUser(userId, id);
+    if (!kp) throw new NotFoundError("Key point");
+    const nextCovers = [
+      ...kp.covers,
+      ...input.covers.map((c) => ({ id: randomUUID(), title: c.title, description: c.description })),
+    ];
+    const updated = await this.repo.compressChildren(id, nextCovers);
+    if (!updated) throw new NotFoundError("Key point");
+    return updated;
   }
 
   async update(userId: string, id: string, patch: UpdateKeyPointDto): Promise<KeyPoint> {
     const kp = await this.repo.findForUser(userId, id);
     if (!kp) throw new NotFoundError("Key point");
-    const { title, description, parentId, position } = patch;
+    const { title, description, covers, priority, parentId, position } = patch;
     const parentChanged = parentId !== undefined && parentId !== kp.parentId;
     let result: KeyPoint = kp;
 
@@ -105,8 +120,8 @@ export class KeyPointsService {
       result = moved;
     }
 
-    if (title !== undefined || description !== undefined) {
-      const updated = await this.repo.update(id, { title, description });
+    if (title !== undefined || description !== undefined || covers !== undefined || priority !== undefined) {
+      const updated = await this.repo.update(id, { title, description, covers, priority });
       if (!updated) throw new NotFoundError("Key point");
       result = updated;
     }

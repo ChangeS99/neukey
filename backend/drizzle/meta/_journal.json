@@ -120,6 +120,20 @@
       "when": 1796147784505,
       "tag": "0016_typical_leader",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796317705756,
+      "tag": "0017_futuristic_banshee",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796319716603,
+      "tag": "0018_steady_stellaris",
+      "breakpoints": true
     }
   ]
 }
