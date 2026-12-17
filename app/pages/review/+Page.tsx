@@ -1,6 +1,7 @@
 import { ArrowLeft, CalendarClock } from "lucide-react";
 import { usePageContext } from "vike-react/usePageContext";
 import { ReviewSession } from "@/features/flashcards/components/review/ReviewSession";
+import { ReviewSubjectList } from "@/features/flashcards/components/review/ReviewSubjectList";
 import type { QueueMode } from "@/lib/api/flashcards";
 import { kpHref } from "@/lib/stores/tabs";
 
@@ -15,7 +16,7 @@ function parseMode(value: string | undefined): QueueMode {
   return value === "due" || value === "new" || value === "ahead" ? value : "all";
 }
 
-/** Review sitting at /review?subject=…&kp=…&mode=… (all optional; mode is all, due, new or ahead). */
+/** Review at /review?subject=…&kp=…&mode=…; without a subject it lists subjects to pick from instead of mixing them. */
 export default function Page() {
   const { urlParsed } = usePageContext();
   const subjectId = urlParsed.search.subject || undefined;
@@ -41,8 +42,8 @@ export default function Page() {
       <header className="flex items-center gap-3">
         <h1 className="text-xl font-semibold">Review</h1>
         <p className="text-sm text-muted-foreground">
-          {kpId ? "This key point" : subjectId ? "This subject" : "All subjects"}
-          {MODE_TEXT[mode] && ` · ${MODE_TEXT[mode]}`}
+          {kpId ? "This key point" : subjectId ? "This subject" : "Pick a subject"}
+          {(subjectId || kpId) && MODE_TEXT[mode] && ` · ${MODE_TEXT[mode]}`}
         </p>
         {subjectId && (
           <a
@@ -54,7 +55,11 @@ export default function Page() {
           </a>
         )}
       </header>
-      <ReviewSession key={mode} subjectId={subjectId} kpId={kpId} mode={mode} />
+      {subjectId || kpId ? (
+        <ReviewSession key={mode} subjectId={subjectId} kpId={kpId} mode={mode} />
+      ) : (
+        <ReviewSubjectList />
+      )}
     </div>
   );
 }
