@@ -166,7 +166,10 @@ export type ScheduleCard = {
   kpTitle: string;
   state: CardState;
   dueAt: string;
+  /** Plain-text label (HTML stripped, truncated) for tooltips and fallbacks. */
   label: string;
+  /** The card side as written (rich HTML or plain text/Markdown) for rich rendering. */
+  labelHtml: string;
 };
 
 export type FlashcardSchedule = {

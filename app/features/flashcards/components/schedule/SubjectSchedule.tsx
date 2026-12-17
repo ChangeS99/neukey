@@ -5,6 +5,7 @@ import { useSubjects } from "@/features/subjects/hooks/use-subjects";
 import { SubjectIcon } from "@/features/subjects/components/SubjectIcon";
 import type { FlashcardSchedule, QueueMode, ScheduleCard } from "@/lib/api/flashcards";
 import { kpHref } from "@/lib/stores/tabs";
+import { FlashcardRichText } from "../FlashcardRichText";
 import { useSubjectFlashcardSchedule } from "../../hooks/use-flashcards";
 import { formatInterval } from "../../utility/interval";
 import { SubjectStats } from "../stats/SubjectStats";
@@ -140,10 +141,14 @@ function KpRow({
       <div className="flex flex-col gap-1 border-t px-3 py-2">
         <ul className="flex flex-col divide-y">
           {group.cards.map((card) => (
-            <li key={card.cardId} className="flex items-baseline gap-3 py-1.5 text-sm">
-              <span className="min-w-0 flex-1 truncate" title={card.label}>
-                {card.label || <span className="text-muted-foreground">(empty card)</span>}
-              </span>
+            <li key={card.cardId} className="flex items-start gap-3 py-1.5 text-sm">
+              <div className="min-w-0 flex-1" title={card.label || undefined}>
+                {card.label ? (
+                  <FlashcardRichText text={card.labelHtml || card.label} />
+                ) : (
+                  <span className="text-muted-foreground">(empty card)</span>
+                )}
+              </div>
               <span className="shrink-0 text-xs text-muted-foreground">{STATE_TEXT[card.state]}</span>
               <span className="w-28 shrink-0 text-right text-xs tabular-nums text-muted-foreground">
                 {whenLabel(card.dueAt, bucket, now)}

@@ -50,11 +50,37 @@ function toFlashcard(row: FlashcardRow, cards: FlashcardCardRow[]): Flashcard {
   };
 }
 
-/** A short plain line for a card: cloze gaps show their answers, reverse cards lead with the back. */
-export function cardLabel(key: string, content: Record<string, unknown>): string {
+/** The card side shown in the schedule: reverse cards lead with the back, cloze gaps show their answers. */
+function pickedLabelField(key: string, content: Record<string, unknown>): string {
   const pick = (k: string) => (typeof content[k] === "string" ? (content[k] as string) : "");
   const raw = key === "rev" ? pick("back") || pick("front") : pick("front") || pick("text");
-  const text = raw.replace(/\{\{c\d+::(.*?)(?:::.*?)?\}\}/g, "$1").replace(/\s+/g, " ").trim();
+  return raw.replace(/\{\{c\d+::(.*?)(?:::.*?)?\}\}/g, "$1").trim();
+}
+
+/** The picked field as written (Tiptap HTML or AI plain text/Markdown), for rich rendering in the schedule. */
+export function cardLabelHtml(key: string, content: Record<string, unknown>): string {
+  return pickedLabelField(key, content);
+}
+
+/** Plain text of the picked field: tags stripped (math spans keep their LaTeX, images become "[image]"), entities decoded. */
+function stripLabelHtml(html: string): string {
+  return html
+    .replace(/<(?:span|div)\b[^>]*data-latex=(?:"([^"]*)"|'([^']*)')[^>]*>\s*<\/(?:span|div)>/gi, (_m, a, b) => ` ${a ?? b ?? ""} `)
+    .replace(/<img\b[^>]*>/gi, " [image] ")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** A short plain line for a card, for tooltips and fallbacks where HTML cannot render. */
+export function cardLabel(key: string, content: Record<string, unknown>): string {
+  const text = stripLabelHtml(pickedLabelField(key, content));
   return text.length > LABEL_MAX ? `${text.slice(0, LABEL_MAX - 1)}…` : text;
 }
 
@@ -235,6 +261,7 @@ export class FlashcardsService {
         state: STATE_NAMES[row.state] ?? "review",
         dueAt: row.dueAt.toISOString(),
         label: cardLabel(row.key, row.content),
+        labelHtml: cardLabelHtml(row.key, row.content),
       });
     }
     const waiting = [...fresh.values()].reduce((n, k) => n + k.count, 0);

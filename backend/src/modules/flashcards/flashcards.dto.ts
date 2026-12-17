@@ -116,7 +116,17 @@ export type CountsView = {
 };
 
 /** A scheduled (not new) card on the subject reviews page. */
-export type ScheduleCard = { cardId: string; kpId: string; kpTitle: string; state: CardState; dueAt: string; label: string };
+export type ScheduleCard = {
+  cardId: string;
+  kpId: string;
+  kpTitle: string;
+  state: CardState;
+  dueAt: string;
+  /** Plain-text label (HTML stripped, truncated) for tooltips and fallbacks. */
+  label: string;
+  /** The card side as written (rich HTML or plain text/Markdown) for rich rendering. */
+  labelHtml: string;
+};
 
 export type ScheduleView = {
   /** Scheduled cards ordered by dueAt; the app groups them by the learner's local day. */
