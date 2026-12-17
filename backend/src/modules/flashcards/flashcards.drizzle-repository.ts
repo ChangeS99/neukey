@@ -19,6 +19,7 @@ import type {
   StatsKpRow,
   StatsWindowRow,
 } from "./flashcards.repository";
+import type { QueueOrder } from "./flashcards.dto";
 import type { FlashcardType } from "./types/plugin";
 
 export class DrizzleFlashcardsRepository implements FlashcardsRepository {
@@ -45,13 +46,34 @@ export class DrizzleFlashcardsRepository implements FlashcardsRepository {
       .select()
       .from(flashcards)
       .where(and(eq(flashcards.userId, userId), eq(flashcards.kpId, kpId)))
-      .orderBy(desc(flashcards.createdAt));
+      .orderBy(asc(flashcards.sortOrder), asc(flashcards.createdAt), asc(flashcards.id));
   }
 
-  async insertFlashcard(input: { userId: string; kpId: string; type: FlashcardType; content: Record<string, unknown>; notes: string }): Promise<FlashcardRow> {
+  async insertFlashcard(input: {
+    userId: string;
+    kpId: string;
+    type: FlashcardType;
+    content: Record<string, unknown>;
+    notes: string;
+    sortOrder: number;
+  }): Promise<FlashcardRow> {
     const [row] = await this.db.insert(flashcards).values(input).returning();
     if (!row) throw new Error("Insert returned no flashcard");
     return row;
+  }
+
+  async nextSortOrder(kpId: string): Promise<number> {
+    const [row] = await this.db
+      .select({ next: sql<number>`coalesce(max(${flashcards.sortOrder}), 0) + 1` })
+      .from(flashcards)
+      .where(eq(flashcards.kpId, kpId));
+    return Number(row?.next ?? 1);
+  }
+
+  async reorderFlashcards(kpId: string, orderedIds: string[]): Promise<void> {
+    for (const [i, id] of orderedIds.entries()) {
+      await this.db.update(flashcards).set({ sortOrder: i + 1 }).where(and(eq(flashcards.id, id), eq(flashcards.kpId, kpId)));
+    }
   }
 
   async updateFlashcard(id: string, input: { type: FlashcardType; content: Record<string, unknown>; notes: string }): Promise<FlashcardRow> {
@@ -182,37 +204,63 @@ export class DrizzleFlashcardsRepository implements FlashcardsRepository {
     return rows.map((r) => r.id);
   }
 
-  queueDue(scope: QueueScope, now: Date, limit: number): Promise<QueueRow[]> {
+  queueDue(scope: QueueScope, now: Date, limit: number, order: QueueOrder): Promise<QueueRow[]> {
     return this.db
       .select({ card: flashcardCards, flashcard: flashcards, kpTitle: keyPoints.title })
       .from(flashcardCards)
       .innerJoin(flashcards, eq(flashcards.id, flashcardCards.flashcardId))
       .innerJoin(keyPoints, eq(keyPoints.id, flashcards.kpId))
       .where(and(...this.scopeConditions(scope), ne(flashcardCards.state, 0), lte(flashcardCards.dueAt, now)))
-      .orderBy(asc(flashcardCards.dueAt), asc(flashcardCards.id))
+      .orderBy(...this.queueOrderBy(order, [asc(flashcardCards.dueAt), asc(flashcardCards.id)]))
       .limit(limit);
   }
 
-  queueNew(scope: QueueScope, limit: number): Promise<QueueRow[]> {
+  queueNew(scope: QueueScope, limit: number, order: QueueOrder): Promise<QueueRow[]> {
     return this.db
       .select({ card: flashcardCards, flashcard: flashcards, kpTitle: keyPoints.title })
       .from(flashcardCards)
       .innerJoin(flashcards, eq(flashcards.id, flashcardCards.flashcardId))
       .innerJoin(keyPoints, eq(keyPoints.id, flashcards.kpId))
       .where(and(...this.scopeConditions(scope), eq(flashcardCards.state, 0)))
-      .orderBy(asc(flashcardCards.createdAt), asc(flashcardCards.id))
+      .orderBy(...this.queueOrderBy(order, [asc(flashcardCards.createdAt), asc(flashcardCards.id)]))
       .limit(limit);
   }
 
-  queueAhead(scope: QueueScope, now: Date, limit: number): Promise<QueueRow[]> {
+  queueAhead(scope: QueueScope, now: Date, limit: number, order: QueueOrder): Promise<QueueRow[]> {
     return this.db
       .select({ card: flashcardCards, flashcard: flashcards, kpTitle: keyPoints.title })
       .from(flashcardCards)
       .innerJoin(flashcards, eq(flashcards.id, flashcardCards.flashcardId))
       .innerJoin(keyPoints, eq(keyPoints.id, flashcards.kpId))
       .where(and(...this.scopeConditions(scope), ne(flashcardCards.state, 0), gt(flashcardCards.dueAt, now)))
-      .orderBy(asc(flashcardCards.dueAt), asc(flashcardCards.id))
+      .orderBy(...this.queueOrderBy(order, [asc(flashcardCards.dueAt), asc(flashcardCards.id)]))
       .limit(limit);
+  }
+
+  queueRevise(scope: QueueScope, limit: number, order: QueueOrder): Promise<QueueRow[]> {
+    return this.db
+      .select({ card: flashcardCards, flashcard: flashcards, kpTitle: keyPoints.title })
+      .from(flashcardCards)
+      .innerJoin(flashcards, eq(flashcards.id, flashcardCards.flashcardId))
+      .innerJoin(keyPoints, eq(keyPoints.id, flashcards.kpId))
+      .where(and(...this.scopeConditions(scope), ne(flashcardCards.state, 0)))
+      .orderBy(...this.queueOrderBy(order, [asc(flashcardCards.dueAt), asc(flashcardCards.id)]))
+      .limit(limit);
+  }
+
+  /** Queue ordering: "due" keeps the caller's fallback, "sorted" follows deck order, "random" shuffles. */
+  private queueOrderBy(order: QueueOrder, fallback: SQL[]): SQL[] {
+    if (order === "random") return [sql`random()`];
+    if (order === "sorted") {
+      return [
+        asc(flashcards.sortOrder),
+        asc(flashcards.createdAt),
+        asc(flashcardCards.createdAt),
+        asc(flashcardCards.key),
+        asc(flashcardCards.id),
+      ];
+    }
+    return fallback;
   }
 
   async countDue(scope: QueueScope, now: Date): Promise<number> {

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowLeft, ChevronRight, GraduationCap } from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronRight, GraduationCap } from "lucide-react";
 import { withFallback } from "vike-react-query";
 import { useSubjects } from "@/features/subjects/hooks/use-subjects";
 import { SubjectIcon } from "@/features/subjects/components/SubjectIcon";
@@ -87,14 +87,19 @@ function reviewHref(subjectId: string, kpId: string, mode: QueueMode): string {
   return `/review?subject=${encodeURIComponent(subjectId)}&kp=${encodeURIComponent(kpId)}&mode=${mode}`;
 }
 
-const REVIEW_LINK_TEXT: Record<Exclude<QueueMode, "all">, { label: string; title: string }> = {
+/** Read-only revise pass over one key point's scheduled cards, in deck order. */
+function kpReviseHref(subjectId: string, kpId: string): string {
+  return `/review?subject=${encodeURIComponent(subjectId)}&kp=${encodeURIComponent(kpId)}&mode=revise&order=sorted`;
+}
+
+const REVIEW_LINK_TEXT: Record<Exclude<QueueMode, "all" | "revise">, { label: string; title: string }> = {
   due: { label: "Review", title: "Review the cards of this key point that are due now" },
   ahead: { label: "Review early", title: "Review the upcoming cards of this key point before they are due" },
   new: { label: "Study new", title: "Study the new cards of this key point" },
 };
 
 /** Starts a review of one key point, limited to due, upcoming or new cards. */
-function KpReviewLink({ subjectId, kpId, mode }: { subjectId: string; kpId: string; mode: Exclude<QueueMode, "all"> }) {
+function KpReviewLink({ subjectId, kpId, mode }: { subjectId: string; kpId: string; mode: Exclude<QueueMode, "all" | "revise"> }) {
   return (
     <a
       href={reviewHref(subjectId, kpId, mode)}
@@ -136,6 +141,15 @@ function KpRow({
             </span>
           )}
           <KpReviewLink subjectId={subjectId} kpId={group.kpId} mode={bucket === "now" ? "due" : "ahead"} />
+          <a
+            href={kpReviseHref(subjectId, group.kpId)}
+            title="Revise this key point's scheduled cards without changing due dates"
+            onClick={(e) => e.stopPropagation()}
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-normal hover:bg-muted"
+          >
+            <BookOpen className="size-3.5" aria-hidden />
+            Revise
+          </a>
         </div>
       </summary>
       <div className="flex flex-col gap-1 border-t px-3 py-2">
@@ -193,15 +207,27 @@ function ScheduleBody({ subjectId, schedule }: { subjectId: string; schedule: Fl
         {dueNow === 0 && firstLater && (
           <span className="text-muted-foreground">Next review in {formatInterval(firstLater.dueAt, now.getTime())}</span>
         )}
-        {(dueNow > 0 || schedule.newToday > 0) && (
-          <a
-            href={`/review?subject=${encodeURIComponent(subjectId)}`}
-            className="ml-auto inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground hover:bg-primary/90"
-          >
-            <GraduationCap className="size-4" aria-hidden />
-            Start review
-          </a>
-        )}
+        <span className="ml-auto flex items-center gap-2">
+          {schedule.cards.length > 0 && (
+            <a
+              href={`/review?subject=${encodeURIComponent(subjectId)}&mode=revise&order=sorted`}
+              title="Go through this subject's scheduled cards without changing due dates"
+              className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm hover:bg-muted"
+            >
+              <BookOpen className="size-4" aria-hidden />
+              Revise
+            </a>
+          )}
+          {(dueNow > 0 || schedule.newToday > 0) && (
+            <a
+              href={`/review?subject=${encodeURIComponent(subjectId)}`}
+              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground hover:bg-primary/90"
+            >
+              <GraduationCap className="size-4" aria-hidden />
+              Start review
+            </a>
+          )}
+        </span>
       </div>
 
       {buckets.map((bucket) => (

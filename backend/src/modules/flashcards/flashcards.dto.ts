@@ -57,16 +57,26 @@ function parseLimit(value: string | undefined): number {
   return Math.min(Math.max(n, 1), 200);
 }
 
-export const QUEUE_MODES = ["all", "due", "new", "ahead"] as const;
+export const QUEUE_MODES = ["all", "due", "new", "ahead", "revise"] as const;
 export type QueueMode = (typeof QUEUE_MODES)[number];
+
+export const QUEUE_ORDERS = ["due", "sorted", "random"] as const;
+export type QueueOrder = (typeof QUEUE_ORDERS)[number];
 
 export const queueQueryDto = z.object({
   subjectId: z.uuid().optional(),
   kpId: z.uuid().optional(),
   limit: z.string().optional().transform(parseLimit),
-  /** all: due then new. due: due only. new: new only. ahead: scheduled cards not due yet. */
+  /** all: due then new. due: due only. new: new only. ahead: scheduled cards not due yet. revise: every scheduled card, read-only. */
   mode: z.enum(QUEUE_MODES).optional().default("all"),
+  /** due: by due date (new cards by creation). sorted: by each flashcard's sortOrder. random: shuffled. */
+  order: z.enum(QUEUE_ORDERS).optional().default("due"),
 });
+
+export const reorderFlashcardsDto = z.object({
+  ids: z.array(z.uuid()).min(1),
+});
+export type ReorderFlashcardsBody = z.infer<typeof reorderFlashcardsDto>;
 export type QueueQuery = z.output<typeof queueQueryDto>;
 
 export type CardState = "new" | "learning" | "review" | "relearning";
@@ -87,6 +97,7 @@ export type Flashcard = {
   type: FlashcardType;
   content: Record<string, unknown>;
   notes: string;
+  sortOrder: number;
   cards: CardSummary[];
   createdAt: string;
   updatedAt: string;

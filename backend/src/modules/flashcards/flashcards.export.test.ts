@@ -9,6 +9,7 @@ const row = (id: string, type: FlashcardRow["type"], content: Record<string, unk
   type,
   content,
   notes: "",
+  sortOrder: 0,
   createdAt: new Date("2026-01-01T00:00:00Z"),
   updatedAt: new Date("2026-01-01T00:00:00Z"),
 });

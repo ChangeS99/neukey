@@ -1,0 +1,2 @@
+ALTER TABLE "flashcards" ADD COLUMN "sort_order" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+UPDATE "flashcards" f SET "sort_order" = ranked.rn FROM (SELECT "id", ROW_NUMBER() OVER (PARTITION BY "kp_id" ORDER BY "created_at" ASC, "id" ASC) AS rn FROM "flashcards") ranked WHERE ranked."id" = f."id";

@@ -3,7 +3,7 @@ import type { AppContext } from "@/shared/http/app-env";
 import { jsonBody, queryParams, uuidParam } from "@/shared/http/params";
 import { streamEvents } from "@/shared/http/event-stream";
 import { created, ok } from "@/shared/http/response";
-import { bulkDeleteFlashcardsDto, checkDto, explainFlashcardDto, exportFlashcardsQueryDto, flashcardBodyDto, flashcardNotesDto, flashcardsBulkDto, generateFlashcardsDto, queueQueryDto, reviewDto, suspendDto } from "./flashcards.dto";
+import { bulkDeleteFlashcardsDto, checkDto, explainFlashcardDto, exportFlashcardsQueryDto, flashcardBodyDto, flashcardNotesDto, flashcardsBulkDto, generateFlashcardsDto, queueQueryDto, reorderFlashcardsDto, reviewDto, suspendDto } from "./flashcards.dto";
 import type { FlashcardGenerator } from "./flashcards.generate";
 import type { FlashcardsService } from "./flashcards.service";
 
@@ -37,6 +37,12 @@ export class FlashcardsController {
   };
 
   listByKp = async (c: AppContext) => ok(c, { flashcards: await this.service.listByKp(c.get("userId"), uuidParam(c, "kpId")) });
+
+  reorder = async (c: AppContext) => {
+    const body = await jsonBody(c, reorderFlashcardsDto);
+    await this.service.reorder(c.get("userId"), uuidParam(c, "kpId"), body.ids);
+    return ok(c, null, { message: "Flashcard order saved" });
+  };
 
   create = async (c: AppContext) =>
     created(
@@ -84,7 +90,13 @@ export class FlashcardsController {
       c,
       await this.service.queue(
         c.get("userId"),
-        queueQueryDto.parse({ subjectId: c.req.query("subjectId"), kpId: c.req.query("kpId"), limit: c.req.query("limit"), mode: c.req.query("mode") }),
+        queueQueryDto.parse({
+          subjectId: c.req.query("subjectId"),
+          kpId: c.req.query("kpId"),
+          limit: c.req.query("limit"),
+          mode: c.req.query("mode"),
+          order: c.req.query("order"),
+        }),
       ),
     );
 

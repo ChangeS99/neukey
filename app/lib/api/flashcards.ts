@@ -33,6 +33,8 @@ export type Flashcard = {
   type: FlashcardType;
   content: FlashcardContent;
   notes: string;
+  /** Position within its key point for sorted-order review/revise. */
+  sortOrder: number;
   cards: CardSummary[];
   createdAt: string;
   updatedAt: string;
@@ -145,10 +147,13 @@ export type QueueItem = {
 
 export type FlashcardQueue = { items: QueueItem[]; dueCount: number; newCount: number };
 
-/** all: due then new. due: due only. new: new only. ahead: scheduled cards not due yet. */
-export type QueueMode = "all" | "due" | "new" | "ahead";
+/** all: due then new. due: due only. new: new only. ahead: scheduled cards not due yet. revise: every scheduled card, read-only. */
+export type QueueMode = "all" | "due" | "new" | "ahead" | "revise";
 
-export type QueueParams = { subjectId?: string; kpId?: string; limit?: number; mode?: QueueMode };
+/** due: by due date. sorted: by each flashcard's sortOrder. random: shuffled. */
+export type QueueOrder = "due" | "sorted" | "random";
+
+export type QueueParams = { subjectId?: string; kpId?: string; limit?: number; mode?: QueueMode; order?: QueueOrder };
 
 export type KpFlashcardCounts = { total: number; due: number };
 
@@ -252,10 +257,12 @@ export const flashcardsApi = {
     unwrap<FlashcardSchedule>(api.get(`subjects/${subjectId}/flashcards/schedule`)),
   stats: (subjectId: string, tz: string) =>
     unwrap<FlashcardStats>(api.get(`subjects/${subjectId}/flashcards/stats`, { searchParams: { tz } })),
+  /** Sets deck order for a key point: ids must list every flashcard of the key point exactly once. */
+  reorder: (kpId: string, ids: string[]) => api.put(`key-points/${kpId}/flashcards/order`, { json: { ids } }),
   queue: (params: QueueParams) =>
     unwrap<FlashcardQueue>(
       api.get("flashcards/queue", {
-        searchParams: search({ subjectId: params.subjectId, kpId: params.kpId, limit: params.limit, mode: params.mode }),
+        searchParams: search({ subjectId: params.subjectId, kpId: params.kpId, limit: params.limit, mode: params.mode, order: params.order }),
       }),
     ),
   /** Grades a type-mode answer without saving anything. */

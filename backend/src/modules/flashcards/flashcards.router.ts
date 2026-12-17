@@ -17,6 +17,7 @@ export class FlashcardsRouter {
       .post("/flashcards/bulk-delete", this.controller.bulkDelete)
       .get("/key-points/:kpId/flashcards", this.controller.listByKp)
       .get("/key-points/:kpId/flashcards/export", this.controller.exportByKp)
+      .put("/key-points/:kpId/flashcards/order", this.controller.reorder)
       .post("/key-points/:kpId/flashcards", this.controller.create)
       .post("/key-points/:kpId/flashcards/generate", this.controller.generate)
       .post("/key-points/:kpId/flashcards/check", this.controller.checkDraft)

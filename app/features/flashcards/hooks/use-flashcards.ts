@@ -79,6 +79,16 @@ export function useUpdateFlashcard() {
   });
 }
 
+/** Saves a new deck order for a key point's flashcards (the full ordered id list). */
+export function useReorderFlashcards(kpId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => flashcardsApi.reorder(kpId, ids),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: flashcardKeys.byKp(kpId) }),
+    onError: async (err) => toast.error(await errorMessage(err, "Could not reorder flashcards")),
+  });
+}
+
 export function useDeleteFlashcard() {
   const invalidate = useInvalidateFlashcards();
   return useMutation({

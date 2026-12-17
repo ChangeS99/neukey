@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Download, Layers, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, Download, Layers, Plus, Search, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/EmptyState";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { errorMessage, flashcardsApi, type Flashcard, type FlashcardExportFormat } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { useKpFlashcards, useSubjectFlashcardCounts } from "../hooks/use-flashcards";
+import { useKpFlashcards, useReorderFlashcards, useSubjectFlashcardCounts } from "../hooks/use-flashcards";
 import { flashcardSearchText } from "../utility/flashcard-types";
 import { BulkDeleteFlashcardsDialog, DeleteFlashcardDialog } from "./DeleteFlashcardDialog";
 import { FlashcardEditor } from "./FlashcardEditor";
@@ -39,6 +39,19 @@ export function FlashcardsPanel({ subjectId, kpId }: Props) {
   const opener = useRef<Opener | null>(null);
   const due = counts?.byKp[kpId]?.due ?? 0;
   const reviewHref = `/review?subject=${encodeURIComponent(subjectId)}&kp=${encodeURIComponent(kpId)}`;
+  const reviseHref = `${reviewHref}&mode=revise&order=sorted`;
+  const reorder = useReorderFlashcards(kpId);
+
+  /** Swap a flashcard with its neighbour in the full deck order (search filtering does not affect positions). */
+  const moveFlashcard = (id: string, direction: "up" | "down") => {
+    if (!data || reorder.isPending) return;
+    const ids = data.map((f) => f.id);
+    const i = ids.indexOf(id);
+    const j = direction === "up" ? i - 1 : i + 1;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+    reorder.mutate(ids);
+  };
 
   const filtered = useMemo(() => {
     const list = data ?? [];
@@ -151,6 +164,16 @@ export function FlashcardsPanel({ subjectId, kpId }: Props) {
           Flashcards
         </h3>
         <div className="flex flex-wrap items-center gap-2">
+          {data && data.length > 0 && (
+            <a
+              href={reviseHref}
+              title="Go through this key point's scheduled cards without changing due dates"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }), "gap-1.5")}
+            >
+              <BookOpen className="size-4" aria-hidden />
+              Revise
+            </a>
+          )}
           {due > 0 && (
             <a href={reviewHref} className={buttonVariants({ variant: "outline", size: "sm" })}>
               Review {due} due
@@ -330,16 +353,21 @@ export function FlashcardsPanel({ subjectId, kpId }: Props) {
             </p>
           ) : (
             <ul className="flex flex-col gap-2" aria-label="Flashcards">
-              {filtered.map((f) => (
-                <FlashcardRow
-                  key={f.id}
-                  flashcard={f}
-                  selected={selectedIds.has(f.id)}
-                  onToggleSelect={() => toggleSelect(f.id)}
-                  onEdit={() => openEditor(f, "new")}
-                  onDelete={() => setDeletingId(f.id)}
-                />
-              ))}
+              {filtered.map((f) => {
+                const deckIndex = data.findIndex((x) => x.id === f.id);
+                return (
+                  <FlashcardRow
+                    key={f.id}
+                    flashcard={f}
+                    selected={selectedIds.has(f.id)}
+                    onToggleSelect={() => toggleSelect(f.id)}
+                    onEdit={() => openEditor(f, "new")}
+                    onDelete={() => setDeletingId(f.id)}
+                    onMoveUp={deckIndex > 0 && !reorder.isPending ? () => moveFlashcard(f.id, "up") : undefined}
+                    onMoveDown={deckIndex >= 0 && deckIndex < data.length - 1 && !reorder.isPending ? () => moveFlashcard(f.id, "down") : undefined}
+                  />
+                );
+              })}
             </ul>
           )}
         </div>

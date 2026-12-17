@@ -3,22 +3,22 @@ import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { errorMessage } from "@/lib/api";
-import { flashcardsApi, type Flashcard, type QueueItem, type QueueMode, type Rating, type ReviewResult } from "@/lib/api/flashcards";
+import { flashcardsApi, type Flashcard, type QueueItem, type QueueMode, type QueueOrder, type Rating, type ReviewResult } from "@/lib/api/flashcards";
 import { cn } from "@/lib/utils";
 import { useFlashcardQueue, useUndoReview } from "../../hooks/use-flashcards";
 import { FlashcardEditor } from "../FlashcardEditor";
 import { ExplainSidebar } from "./ExplainSidebar";
 import { ReviewCard } from "./ReviewCard";
 
-type Props = { subjectId?: string; kpId?: string; mode?: QueueMode };
+type Props = { subjectId?: string; kpId?: string; mode?: QueueMode; order?: QueueOrder };
 
 type Done = { item: QueueItem; reviewId: string; rating: Rating };
 
 const RATING_NAMES: Record<Rating, string> = { 1: "Again", 2: "Hard", 3: "Good", 4: "Easy" };
 
 /** Runs one review sitting: a queue of cards, one at a time, with progress, undo and a summary. */
-export function ReviewSession({ subjectId, kpId, mode = "all" }: Props) {
-  const queue = useFlashcardQueue({ subjectId, kpId, limit: 50, mode });
+export function ReviewSession({ subjectId, kpId, mode = "all", order = "due" }: Props) {
+  const queue = useFlashcardQueue({ subjectId, kpId, limit: 50, mode, order });
   const undo = useUndoReview();
   // Null until the first queue arrives; then the local list the session works through.
   const [pending, setPending] = useState<QueueItem[] | null>(null);
@@ -175,6 +175,7 @@ const EMPTY_COPY: Record<QueueMode, { title: string; body: string }> = {
   due: { title: "Nothing due right now", body: "Every card here is up to date. You can still review early from the schedule." },
   new: { title: "No new cards to study", body: "Either they are all started, or today's limit of new cards is used up." },
   ahead: { title: "Nothing scheduled ahead", body: "There are no upcoming cards to review early." },
+  revise: { title: "Nothing to revise", body: "There are no scheduled cards here yet." },
 };
 
 function Summary({ done, empty, mode }: { done: Done[]; empty: boolean; mode: QueueMode }) {

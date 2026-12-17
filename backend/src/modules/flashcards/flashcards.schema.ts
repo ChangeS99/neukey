@@ -19,6 +19,8 @@ export const flashcards = pgTable(
     type: text("type").$type<FlashcardType>().notNull(),
     content: jsonb("content").$type<Record<string, unknown>>().notNull(),
     notes: text("notes").notNull().default(""),
+    /** Position within its key point for sorted-order review/revise; created_at breaks ties. */
+    sortOrder: integer("sort_order").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

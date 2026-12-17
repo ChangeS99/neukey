@@ -31,15 +31,19 @@ type NextDueKey = keyof QueueItem["nextDue"];
 
 type Props = {
   item: QueueItem;
-  /** Called with the saved review once the server accepts it. */
-  onAnswered: (item: QueueItem, result: ReviewResult) => void;
+  /** Called with the saved review once the server accepts it. Unused in read-only revise, which saves nothing. */
+  onAnswered?: (item: QueueItem, result: ReviewResult) => void;
+  /** Revise mode: never POST a rating — advancing calls onNext instead, ratings are hidden. */
+  readOnly?: boolean;
+  onNext?: () => void;
+  nextLabel?: string;
   onEdit?: () => void;
   onExplain?: () => void;
   explaining?: boolean;
 };
 
 /** One card: reveal mode (show, then rate 1 to 4), type mode (type, check, continue), or choice mode (pick, continue). */
-export function ReviewCard({ item, onAnswered, onEdit, onExplain, explaining = false }: Props) {
+export function ReviewCard({ item, onAnswered, readOnly = false, onNext, nextLabel, onEdit, onExplain, explaining = false }: Props) {
   const { render } = item;
   const isType = render.mode === "type";
   const isChoice = render.mode === "choice";
@@ -59,6 +63,10 @@ export function ReviewCard({ item, onAnswered, onEdit, onExplain, explaining = f
   const busy = check.isPending || review.isPending;
 
   const submit = async (response: CardResponse, easy = false) => {
+    if (readOnly) {
+      onNext?.();
+      return;
+    }
     if (busy) return;
     try {
       const result = await review.mutateAsync({
@@ -69,7 +77,7 @@ export function ReviewCard({ item, onAnswered, onEdit, onExplain, explaining = f
           ...(easy ? { easy: true } : {}),
         },
       });
-      onAnswered(item, result);
+      onAnswered?.(item, result);
     } catch {
       /* the hook shows the error toast; the learner can try again */
     }
@@ -124,7 +132,7 @@ export function ReviewCard({ item, onAnswered, onEdit, onExplain, explaining = f
         setPhase("shown");
         return;
       }
-      if (!isType && !isChoice && phase === "shown" && /^[1-4]$/.test(e.key)) {
+      if (!readOnly && !isType && !isChoice && phase === "shown" && /^[1-4]$/.test(e.key)) {
         e.preventDefault();
         void submit({ kind: "reveal", rating: Number(e.key) as Rating });
         return;
@@ -138,7 +146,7 @@ export function ReviewCard({ item, onAnswered, onEdit, onExplain, explaining = f
     return () => window.removeEventListener("keydown", onKey);
     // submit reads the latest answers and busy state through the closure on each render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isType, isChoice, phase, busy, answers, render.choices]);
+  }, [isType, isChoice, phase, busy, answers, render.choices, readOnly]);
 
   const shownAnswer = phase === "shown" || phase === "checked";
   const liveText =
@@ -268,19 +276,28 @@ export function ReviewCard({ item, onAnswered, onEdit, onExplain, explaining = f
         </div>
       )}
 
-      {!isType && !isChoice && phase === "shown" && (
+      {!isType && !isChoice && phase === "shown" && readOnly && (
+        <div className="flex justify-end">
+          <Button onClick={() => onNext?.()} className="min-h-11 px-6">
+            {nextLabel ?? "Next card"}
+          </Button>
+        </div>
+      )}
+
+      {!isType && !isChoice && phase === "shown" && !readOnly && (
         <RatingButtons item={item} disabled={busy} onRate={(rating) => void submit({ kind: "reveal", rating })} />
       )}
 
       {(isType || isChoice) && phase === "checked" && (
         <div className="flex flex-wrap justify-end gap-2">
-          {grade?.grade === "correct" && (
+          {!readOnly && grade?.grade === "correct" && (
             <Button variant="outline" onClick={() => void submit({ kind: "type", answers }, true)} disabled={busy} className="min-h-11">
               Easy
             </Button>
           )}
           <Button onClick={() => void submit({ kind: "type", answers })} disabled={busy} className="min-h-11 px-6" aria-keyshortcuts="Enter">
-            {review.isPending ? "Saving…" : "Continue"} <kbd className="ml-2 hidden rounded border border-primary-foreground/40 px-1 text-xs sm:inline">Enter</kbd>
+            {readOnly ? (nextLabel ?? "Next card") : review.isPending ? "Saving…" : "Continue"}{" "}
+            <kbd className="ml-2 hidden rounded border border-primary-foreground/40 px-1 text-xs sm:inline">Enter</kbd>
           </Button>
         </div>
       )}

@@ -1,3 +1,4 @@
+import type { QueueOrder } from "./flashcards.dto";
 import type { FsrsCard } from "./fsrs";
 import type { FlashcardCardRow, FlashcardReviewRow, FlashcardRow } from "./flashcards.schema";
 import type { FlashcardType } from "./types/plugin";
@@ -36,7 +37,11 @@ export interface FlashcardsRepository {
 
   findFlashcard(userId: string, id: string): Promise<FlashcardRow | null>;
   listFlashcardsByKp(userId: string, kpId: string): Promise<FlashcardRow[]>;
-  insertFlashcard(input: { userId: string; kpId: string; type: FlashcardType; content: Record<string, unknown>; notes: string }): Promise<FlashcardRow>;
+  insertFlashcard(input: { userId: string; kpId: string; type: FlashcardType; content: Record<string, unknown>; notes: string; sortOrder: number }): Promise<FlashcardRow>;
+  /** The sortOrder a new flashcard should get in this key point: one past the current maximum. */
+  nextSortOrder(kpId: string): Promise<number>;
+  /** Assigns sortOrder 1..n to the key point's flashcards in the given order. Caller validates the ids. */
+  reorderFlashcards(kpId: string, orderedIds: string[]): Promise<void>;
   updateFlashcard(id: string, input: { type: FlashcardType; content: Record<string, unknown>; notes: string }): Promise<FlashcardRow>;
   updateFlashcardNotes(userId: string, id: string, notes: string): Promise<FlashcardRow | null>;
   deleteFlashcard(userId: string, id: string): Promise<boolean>;
@@ -57,10 +62,12 @@ export interface FlashcardsRepository {
 
   /** The key point and all its descendants, found with a recursive CTE over key_points.parent_id. */
   descendantKpIds(kpId: string): Promise<string[]>;
-  queueDue(scope: QueueScope, now: Date, limit: number): Promise<QueueRow[]>;
-  queueNew(scope: QueueScope, limit: number): Promise<QueueRow[]>;
+  queueDue(scope: QueueScope, now: Date, limit: number, order: QueueOrder): Promise<QueueRow[]>;
+  queueNew(scope: QueueScope, limit: number, order: QueueOrder): Promise<QueueRow[]>;
   /** Scheduled cards not due yet, soonest first, for studying ahead. */
-  queueAhead(scope: QueueScope, now: Date, limit: number): Promise<QueueRow[]>;
+  queueAhead(scope: QueueScope, now: Date, limit: number, order: QueueOrder): Promise<QueueRow[]>;
+  /** Every scheduled card in scope, due or not, for read-only revise. */
+  queueRevise(scope: QueueScope, limit: number, order: QueueOrder): Promise<QueueRow[]>;
   countDue(scope: QueueScope, now: Date): Promise<number>;
   countNew(scope: QueueScope): Promise<number>;
   countsBySubject(userId: string, subjectId: string, now: Date): Promise<KpCountRow[]>;

@@ -1,5 +1,5 @@
 import type { Cradle } from "@/container/cradle";
-import { ConflictError, NotFoundError } from "@/shared/errors";
+import { BadRequestError, ConflictError, NotFoundError } from "@/shared/errors";
 import type { AuthRepository } from "../auth/auth.repository";
 import type { KeyPointsRepository } from "../key-points/key-points.repository";
 import type { SubjectsRepository } from "../subjects/subjects.repository";
@@ -44,6 +44,7 @@ function toFlashcard(row: FlashcardRow, cards: FlashcardCardRow[]): Flashcard {
     type: row.type,
     content: row.content,
     notes: row.notes,
+    sortOrder: row.sortOrder,
     cards: cards.map(toCardSummary),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -121,13 +122,26 @@ export class FlashcardsService {
     return rows.map((row) => toFlashcard(row, cards.filter((c) => c.flashcardId === row.id)));
   }
 
+  /** Sets deck order for a key point: `ids` must list every flashcard of the key point exactly once. */
+  async reorder(userId: string, kpId: string, ids: string[]): Promise<void> {
+    await this.requireKeyPoint(userId, kpId);
+    const existing = await this.repo.listFlashcardsByKp(userId, kpId);
+    const existingIds = new Set(existing.map((r) => r.id));
+    if (ids.length !== existing.length || new Set(ids).size !== ids.length || ids.some((id) => !existingIds.has(id))) {
+      throw new BadRequestError("Order must list every flashcard of this key point exactly once");
+    }
+    await this.repo.runInTransaction(async (tx) => {
+      await tx.reorderFlashcards(kpId, ids);
+    });
+  }
+
   async create(userId: string, kpId: string, body: FlashcardBody): Promise<Flashcard> {
     await this.requireKeyPoint(userId, kpId);
     const content = parseContent(body.type, body.content);
     const notes = body.notes ?? "";
     const fresh = await this.newCards(pluginFor(body.type).cardKeys(content), new Date());
     return this.repo.runInTransaction(async (tx) => {
-      const row = await tx.insertFlashcard({ userId, kpId, type: body.type, content, notes });
+      const row = await tx.insertFlashcard({ userId, kpId, type: body.type, content, notes, sortOrder: await tx.nextSortOrder(kpId) });
       const cards = await tx.insertCards(row.id, userId, fresh);
       return toFlashcard(row, cards);
     });
@@ -150,7 +164,14 @@ export class FlashcardsService {
     return this.repo.runInTransaction(async (tx) => {
       const out: Flashcard[] = [];
       for (const card of prepared) {
-        const row = await tx.insertFlashcard({ userId, kpId, type: card.type, content: card.content, notes: card.notes });
+        const row = await tx.insertFlashcard({
+          userId,
+          kpId,
+          type: card.type,
+          content: card.content,
+          notes: card.notes,
+          sortOrder: await tx.nextSortOrder(kpId),
+        });
         const cards = await tx.insertCards(row.id, userId, card.fresh);
         out.push(toFlashcard(row, cards));
       }
@@ -319,6 +340,7 @@ export class FlashcardsService {
   /**
    * all: due cards by dueAt, then new cards up to the rest of the day's cap.
    * due: due cards only. new: new cards only, within the cap. ahead: scheduled cards not due yet, soonest first.
+   * revise: every scheduled card in scope, read-only. `order` overrides the ordering for every mode.
    */
   async queue(userId: string, query: QueueQuery): Promise<QueueView> {
     if (query.subjectId) await this.requireSubject(userId, query.subjectId);
@@ -332,13 +354,19 @@ export class FlashcardsService {
     const remainingNew = await this.remainingNewToday(userId, now);
     const mode = query.mode;
     const dueRows =
-      mode === "ahead" ? await this.repo.queueAhead(scope, now, query.limit) : mode === "new" ? [] : await this.repo.queueDue(scope, now, query.limit);
+      mode === "revise"
+        ? await this.repo.queueRevise(scope, query.limit, query.order)
+        : mode === "ahead"
+          ? await this.repo.queueAhead(scope, now, query.limit, query.order)
+          : mode === "new"
+            ? []
+            : await this.repo.queueDue(scope, now, query.limit, query.order);
     const room = query.limit - dueRows.length;
     const wantsNew = mode === "all" || mode === "new";
     const newLimit = remainingNew === null ? room : Math.min(room, remainingNew);
-    const newRows = wantsNew && newLimit > 0 ? await this.repo.queueNew(scope, newLimit) : [];
+    const newRows = wantsNew && newLimit > 0 ? await this.repo.queueNew(scope, newLimit, query.order) : [];
     const [dueCount, newAvailable] = await Promise.all([this.repo.countDue(scope, now), this.repo.countNew(scope)]);
-    const items = await Promise.all([...dueRows, ...newRows].map((row) => this.toQueueItem(row, now)));
+    const items = await Promise.all([...dueRows, ...newRows].map((row) => this.toQueueItem(row, now, mode !== "revise")));
     return { items, dueCount, newCount: remainingNew === null ? newAvailable : Math.min(newAvailable, remainingNew) };
   }
 
@@ -427,9 +455,11 @@ export class FlashcardsService {
     return plugin.grade(row.flashcard.content, row.card.key, response, ctx);
   }
 
-  private async toQueueItem(row: QueueRow, now: Date): Promise<QueueItem> {
-    const preview = await this.scheduler.preview(row.card.fsrs, now);
+  private async toQueueItem(row: QueueRow, now: Date, withPreview = true): Promise<QueueItem> {
+    // Revise never rates, so it skips the four preview computations (nextDue stays the current due date).
+    const preview = withPreview ? await this.scheduler.preview(row.card.fsrs, now) : null;
     const iso = (card: FsrsCard) => card.dueAt.toISOString();
+    const dueIso = row.card.dueAt.toISOString();
     return {
       cardId: row.card.id,
       flashcardId: row.flashcard.id,
@@ -441,7 +471,9 @@ export class FlashcardsService {
       dueAt: row.card.dueAt.toISOString(),
       render: pluginFor(row.flashcard.type).render(row.flashcard.content, row.card.key),
       notes: row.flashcard.notes,
-      nextDue: { "1": iso(preview["1"]), "2": iso(preview["2"]), "3": iso(preview["3"]), "4": iso(preview["4"]) },
+      nextDue: preview
+        ? { "1": iso(preview["1"]), "2": iso(preview["2"]), "3": iso(preview["3"]), "4": iso(preview["4"]) }
+        : { "1": dueIso, "2": dueIso, "3": dueIso, "4": dueIso },
     };
   }
 

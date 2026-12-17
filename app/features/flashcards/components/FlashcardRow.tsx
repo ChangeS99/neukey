@@ -1,4 +1,4 @@
-import { Pencil, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CardSummary, Flashcard } from "@/lib/api/flashcards";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,9 @@ type Props = {
   onToggleSelect: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  /** Move within the key point's deck order; undefined at the ends (button disabled). */
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
 };
 
 /** Human name for a card key, used in labels and screen-reader text. */
@@ -29,7 +32,7 @@ function nextDueOf(cards: CardSummary[]): string | null {
   return active.reduce((a, b) => (new Date(a) <= new Date(b) ? a : b));
 }
 
-export function FlashcardRow({ flashcard, selected, onToggleSelect, onEdit, onDelete }: Props) {
+export function FlashcardRow({ flashcard, selected, onToggleSelect, onEdit, onDelete, onMoveUp, onMoveDown }: Props) {
   const suspend = useSetCardSuspended();
   const preview = previewText(flashcard.type, flashcard.content) || "(empty)";
   const next = nextDueOf(flashcard.cards);
@@ -66,6 +69,28 @@ export function FlashcardRow({ flashcard, selected, onToggleSelect, onEdit, onDe
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7 text-muted-foreground"
+            onClick={onMoveUp}
+            disabled={!onMoveUp}
+            aria-label={`Move flashcard up: ${preview}`}
+            title="Move up"
+          >
+            <ChevronUp className="size-4" aria-hidden />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7 text-muted-foreground"
+            onClick={onMoveDown}
+            disabled={!onMoveDown}
+            aria-label={`Move flashcard down: ${preview}`}
+            title="Move down"
+          >
+            <ChevronDown className="size-4" aria-hidden />
+          </Button>
           <Button variant="ghost" size="icon" onClick={onEdit} aria-label={`Edit flashcard: ${preview}`}>
             <Pencil className="size-4" aria-hidden />
           </Button>
