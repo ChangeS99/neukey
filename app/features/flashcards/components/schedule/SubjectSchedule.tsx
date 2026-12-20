@@ -279,20 +279,6 @@ function ScheduleDetail({
         </p>
       ) : (
         <>
-          {buckets.map((bucket) => (
-            <section key={bucket.id} className="flex flex-col gap-2">
-              <h3 className="flex items-baseline gap-2 text-sm font-semibold">
-                {bucket.title}
-                <span className="font-normal tabular-nums text-muted-foreground">{bucket.count}</span>
-              </h3>
-              <div className="flex flex-col gap-1.5">
-                {bucket.groups.map((group) => (
-                  <KpRow key={group.kpId} subjectId={subjectId} group={group} bucket={bucket.id} now={now} />
-                ))}
-              </div>
-            </section>
-          ))}
-
           {newTotal > 0 && (
             <section className="flex flex-col gap-2">
               <h3 className="flex items-baseline gap-2 text-sm font-semibold">
@@ -332,6 +318,20 @@ function ScheduleDetail({
               </ul>
             </section>
           )}
+
+          {buckets.map((bucket) => (
+            <section key={bucket.id} className="flex flex-col gap-2">
+              <h3 className="flex items-baseline gap-2 text-sm font-semibold">
+                {bucket.title}
+                <span className="font-normal tabular-nums text-muted-foreground">{bucket.count}</span>
+              </h3>
+              <div className="flex flex-col gap-1.5">
+                {bucket.groups.map((group) => (
+                  <KpRow key={group.kpId} subjectId={subjectId} group={group} bucket={bucket.id} now={now} />
+                ))}
+              </div>
+            </section>
+          ))}
         </>
       )}
 
