@@ -6,12 +6,23 @@ import type { ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
 import { TransformComponent, TransformWrapper, useControls } from "react-zoom-pan-pinch";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useViewportStore } from "@/lib/stores/viewport";
+import { cn } from "@/lib/utils";
 import { COMPACT_BELOW_SCALE, MAX_SCALE, MIN_SCALE } from "../utility/semantic-zoom";
 
 const HELP_TEXT = "Click a box to expand it. Drag to pan, Ctrl + scroll or the buttons to zoom.";
 
 /** Zoom buttons plus a `?` tooltip explaining how to move around the graph. */
-function ZoomControls({ width, height, frameRef }: { width: number; height: number; frameRef: React.RefObject<HTMLDivElement | null> }) {
+function ZoomControls({
+  width,
+  height,
+  frameRef,
+  helpText,
+}: {
+  width: number;
+  height: number;
+  frameRef: React.RefObject<HTMLDivElement | null>;
+  helpText: string;
+}) {
   const { zoomIn, zoomOut, centerView } = useControls();
   const fitToView = () => {
     const el = frameRef.current;
@@ -44,7 +55,7 @@ function ZoomControls({ width, height, frameRef }: { width: number; height: numb
           </button>
         </TooltipTrigger>
         <TooltipContent side="bottom" align="end" className="max-w-56">
-          {HELP_TEXT}
+          {helpText}
         </TooltipContent>
       </Tooltip>
     </div>
@@ -56,6 +67,12 @@ type Props = {
   height: number;
   /** Floating UI drawn over the canvas (not panned or zoomed), e.g. an empty-state card. */
   overlay?: ReactNode;
+  /** Overrides the default full-page height of the canvas frame. */
+  frameClassName?: string;
+  /** Replaces the `?` tooltip text when the graph behaves differently. */
+  helpText?: string;
+  /** Zooms out once on mount so the whole graph fits the frame (never above 1x). */
+  fitOnInit?: boolean;
   children: ReactNode;
 };
 
@@ -63,12 +80,38 @@ type Props = {
  * Pannable, zoomable canvas for the graph. Drag pans; Ctrl/Cmd + wheel, pinch
  * or the buttons zoom. Crossing the compact threshold flips the viewport store
  * so boxes can drop their detail. The canvas fills the viewport below the page
- * header, with a floor so it stays usable on short screens.
+ * header by default, with a floor so it stays usable on short screens.
  */
-export function ZoomViewport({ width, height, overlay, children }: Props) {
+export function ZoomViewport({
+  width,
+  height,
+  overlay,
+  frameClassName,
+  helpText = HELP_TEXT,
+  fitOnInit = false,
+  children,
+}: Props) {
   const setCompact = useViewportStore((s) => s.setCompact);
   const frame = useRef<HTMLDivElement>(null);
   const api = useRef<ReactZoomPanPinchRef>(null);
+  const fitted = useRef(false);
+
+  // Fit once, after the wrapper has initialized. Expanding a box later must
+  // keep the user's current pan and zoom.
+  useEffect(() => {
+    if (!fitOnInit || fitted.current) return;
+    const el = frame.current;
+    if (!el || width <= 0 || height <= 0) return;
+    const raf = requestAnimationFrame(() => {
+      fitted.current = true;
+      const pad = 64;
+      const scaleX = el.clientWidth / (width + pad);
+      const scaleY = el.clientHeight / (height + pad);
+      const fitScale = Math.min(1, Math.max(MIN_SCALE, Math.min(scaleX, scaleY)));
+      api.current?.centerView(fitScale, 0);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [fitOnInit, width, height]);
 
   // Ctrl/Cmd + wheel (and trackpad pinch, which arrives the same way) must
   // zoom the graph, not the browser page. That needs a non-passive listener so
@@ -96,7 +139,10 @@ export function ZoomViewport({ width, height, overlay, children }: Props) {
   return (
     <div
       ref={frame}
-      className="relative h-[max(420px,calc(100dvh-13rem))] overflow-hidden rounded-xl border bg-muted/30"
+      className={cn(
+        "relative overflow-hidden rounded-xl border bg-muted/30",
+        frameClassName ?? "h-[max(420px,calc(100dvh-13rem))]",
+      )}
     >
       <TooltipProvider delayDuration={200}>
         <TransformWrapper
@@ -111,7 +157,7 @@ export function ZoomViewport({ width, height, overlay, children }: Props) {
           panning={{ velocityDisabled: true, excluded: ["graph-box", "canvas-overlay"] }}
           onTransform={(_, state) => setCompact(state.scale < COMPACT_BELOW_SCALE)}
         >
-          <ZoomControls width={width} height={height} frameRef={frame} />
+          <ZoomControls width={width} height={height} frameRef={frame} helpText={helpText} />
           <TransformComponent wrapperStyle={{ width: "100%", height: "100%" }}>
             <div style={{ width, height }} className="relative m-8">
               {children}
