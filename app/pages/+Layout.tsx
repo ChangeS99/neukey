@@ -3,8 +3,9 @@ import "./tailwind.css";
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { navigate } from "vike/client/router";
-import { Network, Moon, Plus, Search, Sun } from "lucide-react";
+import { Moon, Plus, Search, Sun } from "lucide-react";
 import { Toaster } from "sonner";
+import { LogoMark } from "../components/LogoMark";
 import { AccountMenu } from "../features/auth/components/AccountMenu";
 import { AuthForm } from "../features/auth/components/forms/AuthForm";
 import { TopBarReviewLink } from "../features/flashcards/components/ReviewLinks";
@@ -51,7 +52,7 @@ function TopBar() {
   return (
     <header className="flex h-14 items-center gap-2 border-b px-3 sm:gap-3 sm:px-5">
       <a href="/" className="flex shrink-0 items-center gap-2 text-base font-medium">
-        <Network className="size-5 text-blue-600" aria-hidden />
+        <LogoMark className="size-5 shrink-0" />
         <span className="hidden sm:inline">Neukey</span>
       </a>
       <div className="relative ml-1 min-w-0 flex-1 sm:ml-3 sm:max-w-xs">

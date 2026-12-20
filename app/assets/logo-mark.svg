@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Neukey</title>
+  <defs>
+    <linearGradient id="neukey-mark" x1="20" y1="30" x2="115" y2="90" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#22d3ee"/>
+      <stop offset=".5" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#2563eb"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" stroke="url(#neukey-mark)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 42 L32 86 L76 64 Z"/>
+    <path d="M76 64 H106"/>
+  </g>
+  <g fill="url(#neukey-mark)">
+    <circle cx="32" cy="42" r="10"/>
+    <circle cx="32" cy="86" r="10"/>
+    <circle cx="76" cy="64" r="10"/>
+    <rect x="88" y="60" width="7" height="18" rx="3.5"/>
+    <rect x="99" y="60" width="7" height="24" rx="3.5"/>
+  </g>
+</svg>
