@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { jsonSchema, type JsonSchemaSpec } from "@/shared/llm/json-schema";
 import type { SubjectGuideData } from "./subjects.schema";
 
 export const SUBJECT_COLORS = ["blue", "green", "amber", "purple", "rose", "slate", "teal", "orange"] as const;
@@ -72,6 +73,23 @@ export const llmSubjectGuideSchema: z.ZodType<SubjectGuideData> = z.object({
     .nullish()
     .transform((list) => (list ?? []).filter((x): x is SubjectGuideData["expansions"][number] => x !== null)),
 });
+
+const wireTier = z.object({ focusNow: z.array(z.string()), next: z.array(z.string()) });
+
+const llmSubjectGuideWireSchema = z.object({
+  summary: z.string(),
+  tiers: z.object({ beginner: wireTier, intermediate: wireTier, advanced: wireTier }),
+  expansions: z.array(
+    z.object({
+      kpId: z.string(),
+      reason: z.string(),
+      helperPrompt: z.string(),
+      target: z.enum(["nested", "cover"]),
+    }),
+  ),
+});
+
+export const llmSubjectGuideJson: JsonSchemaSpec = jsonSchema("subject_guide", llmSubjectGuideWireSchema);
 export type Subject = {
   id: string;
   userId: string;

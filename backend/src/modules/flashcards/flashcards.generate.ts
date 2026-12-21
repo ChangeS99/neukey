@@ -5,7 +5,7 @@ import { pathTo } from "@/modules/key-points/key-points.service";
 import { BadGatewayError, NotFoundError } from "@/shared/errors";
 import { collectJsonSteps } from "@/shared/llm/json";
 import { buildFlashcardsPrompt, type MaterialSource } from "./flashcards.generate-prompt";
-import { llmFlashcardsSchema, type Draft, type DraftSource, type ExplainEvent, type ExplainFlashcardBody, type FactCheck, type FlashcardsEvent, type GenerateFlashcardsBody } from "./flashcards.dto";
+import { llmFlashcardsJson, llmFlashcardsSchema, type Draft, type DraftSource, type ExplainEvent, type ExplainFlashcardBody, type FactCheck, type FlashcardsEvent, type GenerateFlashcardsBody } from "./flashcards.dto";
 import { InvalidFlashcardContentError, NoMaterialError } from "./flashcards.errors";
 import type { CheckMaterial, FlashcardFactChecker } from "./flashcards.factcheck";
 import type { CheckCardInput, MaterialSource as Source } from "./flashcards.generate-prompt";
@@ -256,7 +256,7 @@ export class FlashcardGenerator {
     });
     const steps = collectJsonSteps(
       this.llm,
-      { userId: plan.userId, system, messages: [{ role: "user", content: user }], maxTokens: 8000, json: { kind: "flashcards" }, signal },
+      { userId: plan.userId, system, messages: [{ role: "user", content: user }], maxTokens: 8000, json: { kind: "flashcards", schema: llmFlashcardsJson }, signal },
       llmFlashcardsSchema,
     );
     let reply: { cards: RawCard[] } | undefined;

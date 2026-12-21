@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { jsonSchema, type JsonSchemaSpec } from "@/shared/llm/json-schema";
 import type { KpCoverItem, KpPriority } from "./key-points.schema";
 
 export const KP_PRIORITIES = ["core", "standard", "deep"] as const;
@@ -244,3 +245,40 @@ export const llmCompressJudgeReply = z.object({
     .nullish()
     .transform((list) => (list ?? []).filter((x): x is { title: string; description: string } => x !== null)),
 });
+
+/** Wire shapes for structured outputs: every field is required, and fields the model may skip are nullable. */
+const wireCover = z.object({ title: z.string(), description: z.string() });
+
+const wireDepth = z.object({
+  verdict: z.enum(["expand", "basic"]),
+  reason: z.string(),
+  suggestedDescription: z.string().nullable(),
+});
+
+/** Unrolled to the four levels generation keeps, because Claude and Gemini reject recursive schemas. */
+function wireTreeItem(depth: number): z.ZodType {
+  const fields = {
+    title: z.string(),
+    description: z.string(),
+    priority: z.enum(KP_PRIORITIES),
+    covers: z.array(wireCover),
+  };
+  return depth > 1 ? z.object({ ...fields, children: z.array(wireTreeItem(depth - 1)) }) : z.object(fields);
+}
+
+const llmTreeWireSchema = z.object({
+  items: z.array(wireTreeItem(4)),
+  covers: z.array(wireCover),
+  opinion: z.string().nullable(),
+  depth: wireDepth.nullable(),
+});
+
+const llmCompressJudgeWireSchema = z.object({
+  verdict: z.enum(["compress", "keep_nested", "partial"]),
+  reason: z.string(),
+  warnings: z.array(z.string()),
+  covers: z.array(wireCover),
+});
+
+export const llmTreeJson: JsonSchemaSpec = jsonSchema("key_point_tree", llmTreeWireSchema);
+export const llmCompressJudgeJson: JsonSchemaSpec = jsonSchema("compress_judge", llmCompressJudgeWireSchema);

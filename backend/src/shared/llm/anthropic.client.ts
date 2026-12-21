@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { providerFailure } from "./provider-errors";
+import { anthropicJsonSchema } from "./json-schema";
 import type { LlmClient, LlmRequest } from "./llm-client";
+import { isRejectedRequest, providerFailure } from "./provider-errors";
 
 export type AnthropicConfig = {
   apiKey: string;
@@ -17,23 +18,42 @@ function client(cfg: Pick<AnthropicConfig, "apiKey" | "timeoutSeconds">): Anthro
 export class AnthropicLlmClient implements LlmClient {
   constructor(private readonly cfg: AnthropicConfig) {}
 
-  async *stream({ system, messages, signal, maxTokens, onUsage }: LlmRequest): AsyncIterable<string> {
+  async *stream({ system, messages, signal, maxTokens, onUsage, json }: LlmRequest): AsyncIterable<string> {
     const { cfg } = this;
-    try {
-      const stream = client(cfg).messages.stream(
-        { model: cfg.model, max_tokens: maxTokens ?? cfg.maxTokens, system, messages },
-        { signal },
-      );
-      for await (const event of stream) {
-        if (event.type === "content_block_delta" && event.delta.type === "text_delta" && event.delta.text !== "") {
-          yield event.delta.text;
+    // Try native structured outputs first, then the prompt-only request for models that don't support them.
+    const outputConfigs: ({ format: { type: "json_schema"; schema: Record<string, unknown> } } | undefined)[] = json?.schema
+      ? [{ format: { type: "json_schema", schema: anthropicJsonSchema(json.schema) } }, undefined]
+      : [undefined];
+
+    for (let attempt = 0; attempt < outputConfigs.length; attempt++) {
+      const outputConfig = outputConfigs[attempt];
+      let yielded = false;
+      try {
+        const stream = client(cfg).messages.stream(
+          {
+            model: cfg.model,
+            max_tokens: maxTokens ?? cfg.maxTokens,
+            system,
+            messages,
+            ...(outputConfig ? { output_config: outputConfig } : {}),
+          },
+          { signal },
+        );
+        for await (const event of stream) {
+          if (event.type === "content_block_delta" && event.delta.type === "text_delta" && event.delta.text !== "") {
+            yielded = true;
+            yield event.delta.text;
+          }
         }
+        const final = await stream.finalMessage();
+        onUsage?.({ inputTokens: final.usage.input_tokens, outputTokens: final.usage.output_tokens });
+        return;
+      } catch (err) {
+        if (!yielded && !signal?.aborted && isRejectedRequest(err) && attempt < outputConfigs.length - 1) continue;
+        const failure = providerFailure(err, "anthropic", signal);
+        if (failure) throw failure;
+        return;
       }
-      const final = await stream.finalMessage();
-      onUsage?.({ inputTokens: final.usage.input_tokens, outputTokens: final.usage.output_tokens });
-    } catch (err) {
-      const failure = providerFailure(err, "anthropic", signal);
-      if (failure) throw failure;
     }
   }
 }

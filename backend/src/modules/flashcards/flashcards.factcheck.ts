@@ -4,7 +4,7 @@ import { collectJson } from "@/shared/llm/json";
 import { normalizeUrl, pickPages, readPages, searchWeb } from "@/shared/web/research";
 import { WebToolsError, type WebHit, type WebPage } from "@/shared/web/web-tools";
 import { buildFactcheckPrompt, type CheckCardInput, type MaterialSource } from "./flashcards.generate-prompt";
-import { llmChecksSchema, type Citation, type FactCheck } from "./flashcards.dto";
+import { llmChecksJson, llmChecksSchema, type Citation, type FactCheck } from "./flashcards.dto";
 import { pluginFor } from "./types/registry";
 import type { FlashcardType } from "./types/plugin";
 
@@ -107,7 +107,7 @@ export class FlashcardFactChecker {
     try {
       const reply = await collectJson(
         this.llm,
-        { userId, system, messages: [{ role: "user", content: user }], json: { kind: "factcheck" }, signal },
+        { userId, system, messages: [{ role: "user", content: user }], json: { kind: "factcheck", schema: llmChecksJson }, signal },
         llmChecksSchema,
       );
       return mapChecks(reply.checks, cards, research.pages);

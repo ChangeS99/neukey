@@ -39,8 +39,11 @@ import {
 import { ControlFilter } from "./teaching.control";
 import {
   BLOOM_LEVELS,
+  checkpointJson,
   checkpointReply,
+  reviewCheckpointJson,
   reviewCheckpointReply,
+  teachingRecordJson,
   teachingRecordReply,
   type BloomLevel,
   type Citation,
@@ -332,7 +335,7 @@ export class TeachingService {
                   : buildRecordUserMessage({ keyPoint, prior, transcript: text }),
             },
           ],
-          json: { kind: "record" },
+          json: { kind: "record", schema: teachingRecordJson },
         },
         teachingRecordReply,
       );
@@ -493,7 +496,7 @@ export class TeachingService {
               }),
             },
           ],
-          json: { kind: review ? "review" : "checkpoint" },
+          json: { kind: review ? "review" : "checkpoint", schema: review ? reviewCheckpointJson : checkpointJson },
         },
         review ? reviewCheckpointReply : checkpointReply,
       );

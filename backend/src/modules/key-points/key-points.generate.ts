@@ -6,7 +6,9 @@ import { isVideoUrl, pickPages, readPages, searchWeb } from "@/shared/web/resear
 import { WebToolsError, type WebHit, type WebPage } from "@/shared/web/web-tools";
 import { buildCompressJudgePrompt, buildGeneratePrompt, type PromptMaterial, type PromptParent } from "./key-points.generate-prompt";
 import {
+  llmCompressJudgeJson,
   llmCompressJudgeReply,
+  llmTreeJson,
   llmTreeReply,
   type CompressJudgeResult,
   type ExpandDepth,
@@ -217,7 +219,7 @@ export class KeyPointsGenerator {
         system,
         messages: [{ role: "user", content: user }],
         maxTokens: plan.mode === "outline" ? 8000 : 4000,
-        json: { kind: plan.mode },
+        json: { kind: plan.mode, schema: llmTreeJson },
         signal,
       },
       llmTreeReply,
@@ -318,7 +320,7 @@ export class KeyPointsGenerator {
     });
     const steps = collectJsonSteps(
       this.llm,
-      { userId, system, messages: [{ role: "user", content: user }], maxTokens: 3000, json: { kind: "expand" }, signal },
+      { userId, system, messages: [{ role: "user", content: user }], maxTokens: 3000, json: { kind: "expand", schema: llmCompressJudgeJson }, signal },
       llmCompressJudgeReply,
     );
     let reply: CompressJudgeResult | undefined;

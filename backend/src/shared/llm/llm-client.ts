@@ -1,3 +1,5 @@
+import type { JsonSchemaSpec } from "./json-schema";
+
 export type LlmMessage = { role: "user" | "assistant"; content: string };
 
 /** The AI operations a user can give their own model. `default` is the fallback for the others. */
@@ -26,8 +28,8 @@ export type LlmRequest = {
   maxTokens?: number;
   /** Called once, when the provider reports token usage (the final chunk of a stream). */
   onUsage?: (u: { inputTokens: number; outputTokens: number }) => void;
-  /** The caller expects a JSON-only reply. Providers may use `kind` as a hint; the mock returns canned JSON for it. */
-  json?: { kind: "outline" | "expand" | "record" | "checkpoint" | "review" | "flashcards" | "factcheck" };
+  /** The caller expects a JSON-only reply. `schema` lets providers enforce the shape; the mock returns canned JSON for `kind`. */
+  json?: { kind: "outline" | "expand" | "record" | "checkpoint" | "review" | "flashcards" | "factcheck"; schema?: JsonSchemaSpec };
   /** The caller expects a Markdown document, not a tutor reply. The mock returns a canned document for it. */
   document?: "note";
 };

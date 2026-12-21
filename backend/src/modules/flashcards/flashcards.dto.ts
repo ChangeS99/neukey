@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { jsonSchema, type JsonSchemaSpec } from "@/shared/llm/json-schema";
 import { FLASHCARD_TYPES, type FlashcardType, type GradeResult, type RenderedCard } from "./types/plugin";
 
 export const flashcardBodyDto = z.object({
@@ -246,6 +247,55 @@ export const llmChecksSchema = z.object({
     }),
   ),
 });
+
+/** Wire card shapes for structured outputs: one variant per card type, matching the shapes in the prompt. */
+function wireCardVariants(withSource: boolean) {
+  const source = withSource ? { source: z.string().nullable() } : {};
+  return z.union([
+    z.object({
+      type: z.enum(["basic", "basic_reverse", "reverse_only"]),
+      content: z.object({ front: z.string(), back: z.string() }),
+      ...source,
+    }),
+    z.object({
+      type: z.enum(["basic_optional_reverse"]),
+      content: z.object({ front: z.string(), back: z.string(), addReverse: z.boolean() }),
+      ...source,
+    }),
+    z.object({
+      type: z.enum(["type_in"]),
+      content: z.object({ front: z.string(), back: z.string(), alternatives: z.array(z.string()) }),
+      ...source,
+    }),
+    z.object({
+      type: z.enum(["cloze"]),
+      content: z.object({ text: z.string(), extra: z.string() }),
+      ...source,
+    }),
+    z.object({
+      type: z.enum(["multiple_choice"]),
+      content: z.object({ front: z.string(), choices: z.array(z.string()), answerIndex: z.number(), extra: z.string() }),
+      ...source,
+    }),
+  ]);
+}
+
+const llmFlashcardsWireSchema = z.object({ cards: z.array(wireCardVariants(true)) });
+
+const llmChecksWireSchema = z.object({
+  checks: z.array(
+    z.object({
+      index: z.number(),
+      verdict: z.enum(["ok", "issue", "unsure"]),
+      note: z.string(),
+      suggestion: wireCardVariants(false).nullable(),
+      citations: z.array(z.string()),
+    }),
+  ),
+});
+
+export const llmFlashcardsJson: JsonSchemaSpec = jsonSchema("flashcards", llmFlashcardsWireSchema);
+export const llmChecksJson: JsonSchemaSpec = jsonSchema("factcheck", llmChecksWireSchema);
 
 export type DraftSource = { kind: "note" | "record" | "subpoint"; id: string; title: string };
 export type Citation = { title: string; url: string };

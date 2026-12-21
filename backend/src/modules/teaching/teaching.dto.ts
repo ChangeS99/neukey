@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { jsonSchema, type JsonSchemaSpec } from "@/shared/llm/json-schema";
 
 /** Bloom's taxonomy, lowest first. */
 export const BLOOM_LEVELS = ["remember", "understand", "apply", "analyze", "evaluate", "create"] as const;
@@ -119,6 +120,27 @@ export const reviewCheckpointReply = checkpointReply.extend({
     .max(6)
     .default([]),
 });
+
+const teachingRecordWireSchema = z.object({
+  summary: z.string(),
+  bloomLevel: z.enum(BLOOM_LEVELS),
+  misconceptions: z.array(z.string()),
+  gaps: z.array(z.string()),
+});
+
+const checkpointWireSchema = z.object({
+  summary: z.string(),
+  misconceptions: z.array(z.string()),
+  gaps: z.array(z.string()),
+});
+
+const reviewCheckpointWireSchema = checkpointWireSchema.extend({
+  levels: z.array(z.object({ level: z.enum(BLOOM_LEVELS), verdict: z.enum(VERDICTS), summary: z.string() })),
+});
+
+export const teachingRecordJson: JsonSchemaSpec = jsonSchema("teaching_record", teachingRecordWireSchema);
+export const checkpointJson: JsonSchemaSpec = jsonSchema("checkpoint", checkpointWireSchema);
+export const reviewCheckpointJson: JsonSchemaSpec = jsonSchema("review_checkpoint", reviewCheckpointWireSchema);
 
 /** What a teaching stream sends. Each variant's fields are its SSE payload. */
 export type TeachingEvent =

@@ -3,7 +3,7 @@ import { BadGatewayError, BadRequestError, NotFoundError } from "@/shared/errors
 import { collectJsonSteps } from "@/shared/llm/json";
 import type { KeyPointsRepository } from "../key-points/key-points.repository";
 import type { TeachingRepository } from "../teaching/teaching.repository";
-import { llmSubjectGuideSchema, type CreateSubjectDto, type ExportFormat, type Subject, type SubjectGuide, type SubjectSummary, type UpdateSubjectDto } from "./subjects.dto";
+import { llmSubjectGuideJson, llmSubjectGuideSchema, type CreateSubjectDto, type ExportFormat, type Subject, type SubjectGuide, type SubjectSummary, type UpdateSubjectDto } from "./subjects.dto";
 import { buildSubjectExport, exportFilename, formatSubjectJson, formatSubjectMarkdown } from "./subjects.export";
 import type { SubjectsRepository } from "./subjects.repository";
 import type { SubjectGuideData } from "./subjects.schema";
@@ -109,7 +109,7 @@ export class SubjectsService {
 
     const steps = collectJsonSteps(
       this.llm,
-      { userId, system, messages: [{ role: "user", content: userParts.join("\n") }], maxTokens: 4000, json: { kind: "outline" }, signal },
+      { userId, system, messages: [{ role: "user", content: userParts.join("\n") }], maxTokens: 4000, json: { kind: "outline", schema: llmSubjectGuideJson }, signal },
       llmSubjectGuideSchema,
     );
     let raw: SubjectGuideData | undefined;
