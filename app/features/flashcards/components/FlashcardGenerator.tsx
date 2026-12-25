@@ -34,6 +34,7 @@ const SOURCE_OPTIONS: { key: SourceKey; label: string; hint: string }[] = [
 
 const DEFAULT_TYPES: FlashcardType[] = ["basic", "cloze", "type_in", "multiple_choice"];
 const MAX_GUIDANCE = 500;
+const MAX_TEXT = 50000;
 
 const field =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-[invalid=true]:border-destructive";
@@ -52,6 +53,7 @@ export function FlashcardGenerator({ kpId, onClose }: Props) {
   const [count, setCount] = useState("10");
   const [countMode, setCountMode] = useState<"exact" | "auto">("exact");
   const [types, setTypes] = useState<FlashcardType[]>(DEFAULT_TYPES);
+  const [text, setText] = useState("");
   const [guidance, setGuidance] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -59,6 +61,7 @@ export function FlashcardGenerator({ kpId, onClose }: Props) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const countId = useId();
   const countModeName = useId();
+  const textId = useId();
   const guidanceId = useId();
   const formErrorId = useId();
 
@@ -85,8 +88,11 @@ export function FlashcardGenerator({ kpId, onClose }: Props) {
   function submit(e: FormEvent) {
     e.preventDefault();
     const n = Number(count);
-    if (!sources.notes && !sources.records && !sources.subPoints) {
-      setFormError("Pick at least one source.");
+    const trimmedText = text.trim();
+    const trimmedGuidance = guidance.trim();
+    const anySource = sources.notes || sources.records || sources.subPoints;
+    if (!anySource && !trimmedText && !trimmedGuidance) {
+      setFormError("Pick a source, paste some text, or enter a direction.");
       return;
     }
     if (countMode === "exact" && (!Number.isInteger(n) || n < 1 || n > 30)) {
@@ -104,13 +110,13 @@ export function FlashcardGenerator({ kpId, onClose }: Props) {
       setFormError("Pick at least one note, or untick Notes.");
       return;
     }
-    const trimmed = guidance.trim();
     const body: GenerateFlashcardsInput = {
       sources: { ...sources },
       ...(sources.notes && noteIds.length < allNotes.length ? { noteIds } : {}),
+      ...(trimmedText ? { text: trimmedText } : {}),
       count: countMode === "auto" ? "auto" : n,
       types: picked,
-      ...(trimmed ? { guidance: trimmed } : {}),
+      ...(trimmedGuidance ? { guidance: trimmedGuidance } : {}),
     };
     setFormError(null);
     lastBody.current = body;
@@ -172,7 +178,7 @@ export function FlashcardGenerator({ kpId, onClose }: Props) {
             <p>{gen.error.message}</p>
             {gen.error.code === "no_material" && (
               <p className="text-muted-foreground">
-                Add a note for this key point, or finish a teaching session for it, then try again.
+                Add a note, finish a teaching session, paste some text, or enter a direction, then try again.
               </p>
             )}
           </div>
@@ -264,6 +270,23 @@ export function FlashcardGenerator({ kpId, onClose }: Props) {
               onChange={setSkippedNotes}
             />
           )}
+          <div className="ml-6 flex flex-col gap-2">
+            <label htmlFor={textId} className="text-sm font-medium">
+              Text <span className="font-normal text-muted-foreground">(optional)</span>
+            </label>
+            <textarea
+              id={textId}
+              rows={4}
+              maxLength={MAX_TEXT}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="Paste notes, an article, or any text to make cards from"
+              className={cn(field, "resize-y")}
+            />
+            <p className="text-xs text-muted-foreground">
+              Used alongside any ticked sources. {text.length}/{MAX_TEXT}
+            </p>
+          </div>
           {existingCount > 0 && (
             <p className="text-xs text-muted-foreground">
               Aware of {existingCount} existing {existingCount === 1 ? "flashcard" : "flashcards"} in this key point — duplicates will be avoided.
@@ -318,7 +341,7 @@ export function FlashcardGenerator({ kpId, onClose }: Props) {
             />
             <span className="flex flex-col">
               <span>Let AI decide</span>
-              <span className="text-xs text-muted-foreground">As many as your material supports, up to 30.</span>
+              <span className="text-xs text-muted-foreground">As many as your sources or direction support, up to 30.</span>
             </span>
           </label>
         </fieldset>
@@ -343,7 +366,7 @@ export function FlashcardGenerator({ kpId, onClose }: Props) {
 
         <div className="flex flex-col gap-2">
           <label htmlFor={guidanceId} className="text-sm font-medium">
-            Guidance <span className="font-normal text-muted-foreground">(optional)</span>
+            Direction or guidance <span className="font-normal text-muted-foreground">(optional)</span>
           </label>
           <textarea
             id={guidanceId}
@@ -355,6 +378,7 @@ export function FlashcardGenerator({ kpId, onClose }: Props) {
             className={cn(field, "resize-y")}
           />
           <p className="text-xs text-muted-foreground">
+            With no sources or pasted text, cards are written from this direction and the key point.{" "}
             {guidance.length}/{MAX_GUIDANCE}
           </p>
         </div>
@@ -470,6 +494,7 @@ function sourceText(source: DraftSource | null): string | null {
   if (!source) return null;
   if (source.kind === "record") return "From your teaching record";
   if (source.kind === "subpoint") return `From sub-point: ${source.title}`;
+  if (source.kind === "text") return "From pasted text";
   return `From note: ${source.title}`;
 }
 

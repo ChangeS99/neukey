@@ -149,8 +149,8 @@ export class FlashcardGenerator {
 
     const sources: MaterialSource[] = [];
     const refs = new Map<string, DraftSource>();
-    const counts = { N: 0, R: 0, S: 0 };
-    const add = (prefix: "N" | "R" | "S", source: DraftSource, text: string) => {
+    const counts = { N: 0, R: 0, S: 0, T: 0 };
+    const add = (prefix: "N" | "R" | "S" | "T", source: DraftSource, text: string) => {
       const label = `${prefix}${++counts[prefix]}`;
       sources.push({ label, ...source, text });
       refs.set(label, source);
@@ -178,7 +178,9 @@ export class FlashcardGenerator {
         }
       }
     }
-    if (sources.length === 0) throw new NoMaterialError();
+    if (dto.text) add("T", { kind: "text", id: kpId, title: "Pasted text" }, dto.text);
+    // With no material, a direction (guidance) alone is enough to generate from the model's knowledge.
+    if (sources.length === 0 && !dto.guidance) throw new NoMaterialError();
 
     const existingRows = await this.flashcards.listFlashcardsByKp(userId, kpId);
     const existing = existingRows.map((f) => cardText(f.content)).filter((t): t is string => t !== null);
@@ -241,7 +243,7 @@ export class FlashcardGenerator {
 
   /** Status, notices, then one `result` and `done`. Failed fact checks become a notice; failed drafts throw. */
   private async *draft(plan: GenerationPlan, signal: AbortSignal): AsyncGenerator<FlashcardsEvent> {
-    yield { type: "status", text: "Reading your material…" };
+    yield { type: "status", text: plan.sources.length > 0 ? "Reading your material…" : "Thinking about the key point…" };
     yield { type: "status", text: "Writing cards…" };
     const { system, user } = buildFlashcardsPrompt({
       kpTitle: plan.kpTitle,

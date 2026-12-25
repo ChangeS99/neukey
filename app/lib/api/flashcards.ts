@@ -43,7 +43,7 @@ export type Flashcard = {
 export type CreateFlashcardInput = { type: FlashcardType; content: FlashcardContent; notes?: string };
 
 /** Where a generated draft came from. `id` is the source's id. */
-export type DraftSource = { kind: "note" | "record" | "subpoint"; id: string; title: string };
+export type DraftSource = { kind: "note" | "record" | "subpoint" | "text"; id: string; title: string };
 
 export type Citation = { title: string; url: string };
 
@@ -74,9 +74,12 @@ export type GenerateFlashcardsInput = {
   noteIds?: string[];
   /** Optional highlighted excerpt from a note; when set, generates cards from this text. */
   selection?: string;
+  /** Optional pasted text to use as a source alongside any ticked sources. */
+  text?: string;
   /** An exact number of cards, 1 to 30, or "auto" for as many as the material supports (at most 30). */
   count: number | "auto";
   types: FlashcardType[];
+  /** Extra instructions. With no sources or pasted text, it is the direction to generate from. */
   guidance?: string;
 };
 

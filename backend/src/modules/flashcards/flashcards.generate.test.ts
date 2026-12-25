@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { buildFactcheckPrompt, buildFlashcardsPrompt, type MaterialSource } from "./flashcards.generate-prompt";
 import { cardText, cleanDrafts, dedupeKey } from "./flashcards.generate";
 import { mapChecks } from "./flashcards.factcheck";
-import { llmFlashcardsSchema, type DraftSource } from "./flashcards.dto";
+import { generateFlashcardsDto, llmFlashcardsSchema, type DraftSource } from "./flashcards.dto";
 import { parseJsonReply } from "@/shared/llm/json";
 import type { WebPage } from "@/shared/web/web-tools";
 
@@ -165,6 +165,56 @@ describe("prompts", () => {
     expect(user).toContain("Existing front?");
   });
 
+  test("pasted text is labelled as a text source", () => {
+    const textMaterial: MaterialSource[] = [
+      { label: "T1", kind: "text", id: "kp1", title: "Pasted text", text: "The CAP theorem picks two of three." },
+    ];
+    const { user } = buildFlashcardsPrompt({
+      kpTitle: "Distributed systems",
+      path: [],
+      sources: textMaterial,
+      count: 3,
+      types: ["basic"],
+      existing: [],
+    });
+    expect(user).toContain("[T1] Pasted text");
+    expect(user).toContain("T = pasted text");
+    expect(user).toContain("The CAP theorem picks two of three.");
+  });
+
+  test("direction-only prompt generates from the model's knowledge without a material block", () => {
+    const { system, user } = buildFlashcardsPrompt({
+      kpTitle: "Linux permissions",
+      path: ["Linux"],
+      sources: [],
+      count: "auto",
+      types: ["basic"],
+      existing: [],
+      guidance: "Cover chmod, chown and special bits",
+    });
+    expect(system).toContain("own reliable knowledge");
+    expect(system).not.toContain("Take facts only from the material");
+    expect(system).toContain('Set "source" to null.');
+    expect(user).not.toContain("<material>");
+    expect(user).not.toContain("Source labels:");
+    expect(user).toContain("Learner's direction:\nCover chmod, chown and special bits");
+    expect(user).toContain("that the direction covers");
+    expect(user).not.toContain("that the material covers");
+  });
+
+  test("direction-only prompt asks for an exact count the same way", () => {
+    const { user } = buildFlashcardsPrompt({
+      kpTitle: "Linux permissions",
+      path: [],
+      sources: [],
+      count: 5,
+      types: ["basic"],
+      existing: [],
+      guidance: "Cover chmod",
+    });
+    expect(user).toContain("Make exactly 5 cards, each on a different idea of this key point. Use only these types:");
+  });
+
   test("the generate prompt asks for exactly N or for auto counts", () => {
     const base = { kpTitle: "Europe", path: [], sources: material, types: ["basic" as const], existing: [] };
     const exact = buildFlashcardsPrompt({ ...base, count: 7 }).user;
@@ -203,6 +253,39 @@ describe("prompts", () => {
     expect(user).toContain("[0] type basic");
     expect(user).toContain("[1] type basic");
     expect(user).not.toContain("<reference_pages>");
+  });
+
+  test("the factcheck prompt omits the material block when no sources were given", () => {
+    const { user } = buildFactcheckPrompt({
+      kpTitle: "Europe",
+      path: [],
+      sources: [],
+      pages: [],
+      hits: [],
+      cards: [{ type: "basic", content: { front: "Q", back: "A" } }],
+    });
+    expect(user).not.toContain("<material>");
+    expect(user).toContain("The learner provided no notes or text");
+  });
+});
+
+describe("generateFlashcardsDto", () => {
+  const base = {
+    sources: { notes: false, records: false, subPoints: false },
+    count: 5,
+    types: ["basic" as const],
+  };
+
+  test("accepts pasted text or a direction with no sources", () => {
+    expect(generateFlashcardsDto.safeParse({ ...base, text: "Paris is the capital of France." }).success).toBe(true);
+    expect(generateFlashcardsDto.safeParse({ ...base, guidance: "Focus on dates" }).success).toBe(true);
+    expect(generateFlashcardsDto.safeParse({ ...base, text: "Some text", guidance: "Focus on dates" }).success).toBe(true);
+  });
+
+  test("rejects a request with no sources, text or direction", () => {
+    expect(generateFlashcardsDto.safeParse(base).success).toBe(false);
+    expect(generateFlashcardsDto.safeParse({ ...base, text: "   " }).success).toBe(false);
+    expect(generateFlashcardsDto.safeParse({ ...base, guidance: "   " }).success).toBe(false);
   });
 });
 

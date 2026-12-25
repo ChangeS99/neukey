@@ -1,11 +1,11 @@
 import { BadRequestError, ConflictError, HttpError, ValidationError } from "@/shared/errors";
 
-/** The key point has no notes, records or sub-points to make cards from. */
+/** The key point has no notes, records or sub-points, and no text or direction was given to make cards from. */
 export class NoMaterialError extends HttpError {
   readonly status = 422;
   readonly code = "no_material";
   constructor() {
-    super("Nothing to make cards from yet. Add a note or finish a teaching session first.");
+    super("Nothing to make cards from yet. Add a note, finish a teaching session, paste some text, or enter a direction first.");
   }
 }
 

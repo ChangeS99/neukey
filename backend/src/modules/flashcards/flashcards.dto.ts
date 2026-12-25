@@ -179,18 +179,30 @@ export const generateFlashcardsDto = z
     noteIds: z.array(z.string().uuid()).max(200).optional(),
     /** Optional highlighted excerpt from a note; when set, generates cards from this text. */
     selection: z.string().trim().min(1).max(50000).optional(),
+    /** Optional pasted text to use as a source alongside any ticked sources. */
+    text: z.string().trim().min(1).max(50000).optional(),
     count: z.union([z.literal("auto"), z.number().int().min(1).max(30)]),
     types: z
       .array(z.enum(FLASHCARD_TYPES))
       .min(1)
       .max(6)
       .refine((types) => new Set(types).size === types.length, "Types must be unique"),
+    /** Extra instructions for the cards. With no sources or pasted text, it is the direction to generate from. */
     guidance: z.string().trim().max(500).optional(),
   })
-  .refine((d) => Boolean(d.selection) || d.sources.notes || d.sources.records || d.sources.subPoints, {
-    message: "Pick at least one source",
-    path: ["sources"],
-  });
+  .refine(
+    (d) =>
+      Boolean(d.selection) ||
+      Boolean(d.text) ||
+      Boolean(d.guidance) ||
+      d.sources.notes ||
+      d.sources.records ||
+      d.sources.subPoints,
+    {
+      message: "Pick a source, paste some text, or enter a direction",
+      path: ["sources"],
+    },
+  );
 export type GenerateFlashcardsBody = z.infer<typeof generateFlashcardsDto>;
 
 export const flashcardsBulkDto = z.object({
@@ -297,7 +309,7 @@ const llmChecksWireSchema = z.object({
 export const llmFlashcardsJson: JsonSchemaSpec = jsonSchema("flashcards", llmFlashcardsWireSchema);
 export const llmChecksJson: JsonSchemaSpec = jsonSchema("factcheck", llmChecksWireSchema);
 
-export type DraftSource = { kind: "note" | "record" | "subpoint"; id: string; title: string };
+export type DraftSource = { kind: "note" | "record" | "subpoint" | "text"; id: string; title: string };
 export type Citation = { title: string; url: string };
 export type FactCheck = {
   verdict: "ok" | "issue" | "unsure";
