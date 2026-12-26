@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { Search, X } from "lucide-react";
 import { withFallback } from "vike-react-query";
 import { SubjectIcon } from "@/features/subjects/components/SubjectIcon";
 import { useSubjects } from "@/features/subjects/hooks/use-subjects";
@@ -31,6 +33,7 @@ function SubjectReviewRow({ subject }: { subject: SubjectSummary }) {
 
 function ReviewSubjectListContent() {
   const { data: subjects } = useSubjects();
+  const [query, setQuery] = useState("");
   if (subjects.length === 0) {
     return (
       <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
@@ -42,14 +45,46 @@ function ReviewSubjectListContent() {
       </p>
     );
   }
+  const q = query.trim().toLowerCase();
+  const filtered = q ? subjects.filter((s) => s.title.toLowerCase().includes(q)) : subjects;
   return (
     <div className="flex flex-col gap-2">
       <p className="text-sm text-muted-foreground">Pick a subject to review only its cards — no mixed queue across subjects.</p>
-      <ul className="flex flex-col gap-1.5">
-        {subjects.map((subject) => (
-          <SubjectReviewRow key={subject.id} subject={subject} />
-        ))}
-      </ul>
+      <div className="relative w-full max-w-sm">
+        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setQuery("");
+          }}
+          placeholder="Search subjects…"
+          aria-label="Search subjects by name"
+          className="w-full rounded-md border bg-background py-1.5 pr-8 pl-8 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden"
+        />
+        {query && (
+          <button
+            type="button"
+            onClick={() => setQuery("")}
+            aria-label="Clear search"
+            className="absolute top-1/2 right-1.5 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+          >
+            <X className="size-4" aria-hidden />
+          </button>
+        )}
+      </div>
+      {filtered.length === 0 ? (
+        <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
+          No subjects match &quot;{query.trim()}&quot;.
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-1.5">
+          {filtered.map((subject) => (
+            <SubjectReviewRow key={subject.id} subject={subject} />
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
