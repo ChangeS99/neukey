@@ -12,7 +12,13 @@ export type NewReviewRow = Omit<FlashcardReviewRow, "id" | "reviewedAt">;
 /** Which cards a queue or count covers. Every field except userId is optional. */
 export type QueueScope = { userId: string; subjectId?: string; kpIds?: string[] };
 
-export type QueueRow = { card: FlashcardCardRow; flashcard: FlashcardRow; kpTitle: string };
+export type QueueRow = {
+  card: FlashcardCardRow;
+  flashcard: FlashcardRow;
+  subjectId: string;
+  subjectTitle: string;
+  kpTitle: string;
+};
 
 /** One non-suspended card of a subject with what the schedule page shows. */
 export type ScheduleRow = { cardId: string; key: string; state: NumericState; dueAt: Date; kpId: string; kpTitle: string; type: FlashcardType; content: Record<string, unknown> };

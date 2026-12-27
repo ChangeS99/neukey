@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gt, gte, inArray, lte, ne, sql, type SQL } from "dr
 import type { Cradle } from "@/container/cradle";
 import type { Database } from "@/database/client";
 import { keyPoints } from "../key-points/key-points.schema";
+import { subjects } from "../subjects/subjects.schema";
 import type { FsrsCard } from "./fsrs";
 import { flashcardCards, flashcardReviews, flashcards, type FlashcardCardRow, type FlashcardReviewRow, type FlashcardRow } from "./flashcards.schema";
 import type {
@@ -206,10 +207,17 @@ export class DrizzleFlashcardsRepository implements FlashcardsRepository {
 
   queueDue(scope: QueueScope, now: Date, limit: number, order: QueueOrder): Promise<QueueRow[]> {
     return this.db
-      .select({ card: flashcardCards, flashcard: flashcards, kpTitle: keyPoints.title })
+      .select({
+        card: flashcardCards,
+        flashcard: flashcards,
+        subjectId: keyPoints.subjectId,
+        subjectTitle: subjects.title,
+        kpTitle: keyPoints.title,
+      })
       .from(flashcardCards)
       .innerJoin(flashcards, eq(flashcards.id, flashcardCards.flashcardId))
       .innerJoin(keyPoints, eq(keyPoints.id, flashcards.kpId))
+      .innerJoin(subjects, eq(subjects.id, keyPoints.subjectId))
       .where(and(...this.scopeConditions(scope), ne(flashcardCards.state, 0), lte(flashcardCards.dueAt, now)))
       .orderBy(...this.queueOrderBy(order, [asc(flashcardCards.dueAt), asc(flashcardCards.id)]))
       .limit(limit);
@@ -217,10 +225,17 @@ export class DrizzleFlashcardsRepository implements FlashcardsRepository {
 
   queueNew(scope: QueueScope, limit: number, order: QueueOrder): Promise<QueueRow[]> {
     return this.db
-      .select({ card: flashcardCards, flashcard: flashcards, kpTitle: keyPoints.title })
+      .select({
+        card: flashcardCards,
+        flashcard: flashcards,
+        subjectId: keyPoints.subjectId,
+        subjectTitle: subjects.title,
+        kpTitle: keyPoints.title,
+      })
       .from(flashcardCards)
       .innerJoin(flashcards, eq(flashcards.id, flashcardCards.flashcardId))
       .innerJoin(keyPoints, eq(keyPoints.id, flashcards.kpId))
+      .innerJoin(subjects, eq(subjects.id, keyPoints.subjectId))
       .where(and(...this.scopeConditions(scope), eq(flashcardCards.state, 0)))
       .orderBy(...this.queueOrderBy(order, [asc(flashcardCards.createdAt), asc(flashcardCards.id)]))
       .limit(limit);
@@ -228,10 +243,17 @@ export class DrizzleFlashcardsRepository implements FlashcardsRepository {
 
   queueAhead(scope: QueueScope, now: Date, limit: number, order: QueueOrder): Promise<QueueRow[]> {
     return this.db
-      .select({ card: flashcardCards, flashcard: flashcards, kpTitle: keyPoints.title })
+      .select({
+        card: flashcardCards,
+        flashcard: flashcards,
+        subjectId: keyPoints.subjectId,
+        subjectTitle: subjects.title,
+        kpTitle: keyPoints.title,
+      })
       .from(flashcardCards)
       .innerJoin(flashcards, eq(flashcards.id, flashcardCards.flashcardId))
       .innerJoin(keyPoints, eq(keyPoints.id, flashcards.kpId))
+      .innerJoin(subjects, eq(subjects.id, keyPoints.subjectId))
       .where(and(...this.scopeConditions(scope), ne(flashcardCards.state, 0), gt(flashcardCards.dueAt, now)))
       .orderBy(...this.queueOrderBy(order, [asc(flashcardCards.dueAt), asc(flashcardCards.id)]))
       .limit(limit);
@@ -239,10 +261,17 @@ export class DrizzleFlashcardsRepository implements FlashcardsRepository {
 
   queueRevise(scope: QueueScope, limit: number, order: QueueOrder): Promise<QueueRow[]> {
     return this.db
-      .select({ card: flashcardCards, flashcard: flashcards, kpTitle: keyPoints.title })
+      .select({
+        card: flashcardCards,
+        flashcard: flashcards,
+        subjectId: keyPoints.subjectId,
+        subjectTitle: subjects.title,
+        kpTitle: keyPoints.title,
+      })
       .from(flashcardCards)
       .innerJoin(flashcards, eq(flashcards.id, flashcardCards.flashcardId))
       .innerJoin(keyPoints, eq(keyPoints.id, flashcards.kpId))
+      .innerJoin(subjects, eq(subjects.id, keyPoints.subjectId))
       .where(and(...this.scopeConditions(scope), ne(flashcardCards.state, 0)))
       .orderBy(...this.queueOrderBy(order, [asc(flashcardCards.dueAt), asc(flashcardCards.id)]))
       .limit(limit);

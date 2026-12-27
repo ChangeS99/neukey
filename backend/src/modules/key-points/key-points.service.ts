@@ -164,3 +164,21 @@ export function pathTo(all: KeyPoint[], id: string): string[] {
   }
   return path;
 }
+
+/** The key point and its ancestors, top first, each as `{ id, title }`. Empty when `id` is missing. */
+export function pathNodesTo(all: KeyPoint[], id: string): { id: string; title: string }[] {
+  const byId = new Map(all.map((k) => [k.id, k]));
+  const self = byId.get(id);
+  if (!self) return [];
+  const path: { id: string; title: string }[] = [{ id: self.id, title: self.title }];
+  const seen = new Set<string>([id]);
+  let parentId = self.parentId;
+  while (parentId && !seen.has(parentId)) {
+    const parent = byId.get(parentId);
+    if (!parent) break;
+    seen.add(parentId);
+    path.unshift({ id: parent.id, title: parent.title });
+    parentId = parent.parentId;
+  }
+  return path;
+}

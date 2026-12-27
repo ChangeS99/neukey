@@ -1,6 +1,7 @@
 import type { Cradle } from "@/container/cradle";
 import { BadRequestError, ConflictError, NotFoundError } from "@/shared/errors";
 import type { AuthRepository } from "../auth/auth.repository";
+import { pathNodesTo } from "../key-points/key-points.service";
 import type { KeyPointsRepository } from "../key-points/key-points.repository";
 import type { SubjectsRepository } from "../subjects/subjects.repository";
 import type { CardState, CardSummary, CheckBody, CountsView, Flashcard, FlashcardBody, FlashcardExportFormat, QueueItem, QueueQuery, QueueView, ReviewBody, ReviewResult, ScheduleCard, ScheduleView, StatsView } from "./flashcards.dto";
@@ -366,7 +367,23 @@ export class FlashcardsService {
     const newLimit = remainingNew === null ? room : Math.min(room, remainingNew);
     const newRows = wantsNew && newLimit > 0 ? await this.repo.queueNew(scope, newLimit, query.order) : [];
     const [dueCount, newAvailable] = await Promise.all([this.repo.countDue(scope, now), this.repo.countNew(scope)]);
-    const items = await Promise.all([...dueRows, ...newRows].map((row) => this.toQueueItem(row, now, mode !== "revise")));
+    const rows = [...dueRows, ...newRows];
+    const subjectIds = [...new Set(rows.map((row) => row.subjectId))];
+    const keyPointsBySubject = new Map(
+      await Promise.all(
+        subjectIds.map(async (subjectId) => [subjectId, await this.keyPoints.listBySubject(subjectId)] as const),
+      ),
+    );
+    const items = await Promise.all(
+      rows.map((row) =>
+        this.toQueueItem(
+          row,
+          now,
+          mode !== "revise",
+          pathNodesTo(keyPointsBySubject.get(row.subjectId) ?? [], row.flashcard.kpId),
+        ),
+      ),
+    );
     return { items, dueCount, newCount: remainingNew === null ? newAvailable : Math.min(newAvailable, remainingNew) };
   }
 
@@ -455,7 +472,12 @@ export class FlashcardsService {
     return plugin.grade(row.flashcard.content, row.card.key, response, ctx);
   }
 
-  private async toQueueItem(row: QueueRow, now: Date, withPreview = true): Promise<QueueItem> {
+  private async toQueueItem(
+    row: QueueRow,
+    now: Date,
+    withPreview: boolean,
+    kpPath: { id: string; title: string }[],
+  ): Promise<QueueItem> {
     // Revise never rates, so it skips the four preview computations (nextDue stays the current due date).
     const preview = withPreview ? await this.scheduler.preview(row.card.fsrs, now) : null;
     const iso = (card: FsrsCard) => card.dueAt.toISOString();
@@ -463,8 +485,11 @@ export class FlashcardsService {
     return {
       cardId: row.card.id,
       flashcardId: row.flashcard.id,
+      subjectId: row.subjectId,
+      subjectTitle: row.subjectTitle,
       kpId: row.flashcard.kpId,
       kpTitle: row.kpTitle,
+      kpPath: kpPath.length > 0 ? kpPath : [{ id: row.flashcard.kpId, title: row.kpTitle }],
       type: row.flashcard.type,
       key: row.card.key,
       state: STATE_NAMES[row.card.state] ?? "new",

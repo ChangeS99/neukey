@@ -1,11 +1,32 @@
 import { ArrowLeft, CalendarClock } from "lucide-react";
 import { usePageContext } from "vike-react/usePageContext";
+import { withFallback } from "vike-react-query";
+import { SubjectIcon } from "@/features/subjects/components/SubjectIcon";
+import { useSubjects } from "@/features/subjects/hooks/use-subjects";
 import { ReviseSession } from "@/features/flashcards/components/review/ReviseSession";
 import { ReviewSession } from "@/features/flashcards/components/review/ReviewSession";
 import { ReviewSubjectList } from "@/features/flashcards/components/review/ReviewSubjectList";
 import type { QueueMode, QueueOrder } from "@/lib/api/flashcards";
 import { cn } from "@/lib/utils";
 import { kpHref } from "@/lib/stores/tabs";
+
+function ReviewSubjectContent({ subjectId }: { subjectId: string }) {
+  const { data: subjects } = useSubjects();
+  const subject = subjects.find((s) => s.id === subjectId);
+  if (!subject) return <>This subject</>;
+  return (
+    <>
+      <SubjectIcon emoji={subject.emoji} color={subject.color} className="size-6" />
+      <span className="min-w-0 truncate">{subject.title}</span>
+    </>
+  );
+}
+
+const ReviewSubject = withFallback(
+  ReviewSubjectContent,
+  () => <>Loading subject…</>,
+  () => <>This subject</>,
+);
 
 const MODE_TEXT: Record<QueueMode, string | null> = {
   all: null,
@@ -70,12 +91,13 @@ export default function Page() {
         <ArrowLeft className="size-4" aria-hidden />
         {back.label}
       </a>
-      <header className="flex items-center gap-3">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h1 className="text-xl font-semibold">{mode === "revise" ? "Revise" : "Review"}</h1>
-        <p className="text-sm text-muted-foreground">
-          {kpId ? "This key point" : subjectId ? "This subject" : "Pick a subject"}
-          {inSession && MODE_TEXT[mode] && ` · ${MODE_TEXT[mode]}`}
-        </p>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-muted-foreground">
+          {subjectId ? <ReviewSubject subjectId={subjectId} /> : <span>{kpId ? "This key point" : "Pick a subject"}</span>}
+          {subjectId && kpId && <span>· This key point</span>}
+          {inSession && MODE_TEXT[mode] && <span>· {MODE_TEXT[mode]}</span>}
+        </div>
         {subjectId && (
           <a
             href={`/subjects/${encodeURIComponent(subjectId)}/reviews`}

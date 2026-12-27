@@ -107,8 +107,12 @@ export type Flashcard = {
 export type QueueItem = {
   cardId: string;
   flashcardId: string;
+  subjectId: string;
+  subjectTitle: string;
   kpId: string;
   kpTitle: string;
+  /** Key point chain from the top-level ancestor down to this card's key point. */
+  kpPath: { id: string; title: string }[];
   type: FlashcardType;
   key: string;
   state: CardState;

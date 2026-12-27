@@ -4,6 +4,7 @@ import { MoreHorizontal, Pencil, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { CardResponse, GradeResult, QueueItem, Rating, ReviewResult, Segment } from "@/lib/api/flashcards";
+import { kpHref } from "@/lib/stores/tabs";
 import { cn } from "@/lib/utils";
 import { useCheckAnswer, useReviewCard } from "../../hooks/use-flashcards";
 import { formatInterval } from "../../utility/interval";
@@ -160,8 +161,34 @@ export function ReviewCard({ item, onAnswered, readOnly = false, onNext, nextLab
 
   return (
     <article aria-label="Flashcard" className="flex flex-col gap-6 rounded-xl border bg-card p-5 sm:p-8">
-      <div className="flex items-center justify-between gap-2">
-        <p className="min-w-0 truncate text-xs text-muted-foreground">{item.kpTitle}</p>
+      <div className="flex items-start justify-between gap-2">
+        <nav
+          aria-label="Breadcrumb"
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-0.5 text-xs text-muted-foreground"
+        >
+          <a
+            href={`/subjects/${encodeURIComponent(item.subjectId)}`}
+            className="max-w-full truncate hover:text-foreground hover:underline"
+            title={item.subjectTitle}
+          >
+            {item.subjectTitle}
+          </a>
+          {item.kpPath.map((node) => (
+            <span key={node.id} className="inline-flex min-w-0 max-w-full items-center gap-1">
+              <span aria-hidden className="shrink-0">›</span>
+              <a
+                href={kpHref(item.subjectId, node.id, "flashcards")}
+                className={cn(
+                  "max-w-full truncate hover:text-foreground hover:underline",
+                  node.id === item.kpId && "font-medium text-foreground/80",
+                )}
+                title={node.title}
+              >
+                {node.title}
+              </a>
+            </span>
+          ))}
+        </nav>
         <div className="flex shrink-0 items-center gap-1">
           {shownAnswer && onExplain && (
             <Button type="button" variant={explaining ? "secondary" : "outline"} size="sm" className="h-7 px-2 text-xs" onClick={onExplain}>
