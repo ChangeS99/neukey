@@ -1,5 +1,5 @@
-import ky from "ky";
-import { useSessionStore } from "../stores/session";
+import ky, { HTTPError } from "ky";
+import { readStoredSession, useSessionStore } from "../stores/session";
 import { authApi, toSession } from "./auth";
 import { API_PREFIX } from "./config";
 
@@ -13,24 +13,89 @@ const PUBLIC_AUTH_PATHS = new Set([
 ]);
 const isAuthPath = (url: string) => PUBLIC_AUTH_PATHS.has(new URL(url, location.origin).pathname);
 
+const REFRESH_LOCK = "neukey.session.refresh";
 let refreshing: Promise<boolean> | null = null;
 
-/** Trades the refresh token for a new pair. One call at a time, shared by concurrent 401s. */
-export function refreshSession(): Promise<boolean> {
-  refreshing ??= (async () => {
-    const current = useSessionStore.getState().session;
-    if (!current) return false;
-    try {
-      const next = await authApi.refresh(current.refreshToken);
-      useSessionStore.getState().setSession(toSession(next));
+async function refreshUnderLock(): Promise<boolean> {
+  const current = useSessionStore.getState().session;
+  if (!current) {
+    const stored = readStoredSession();
+    if (stored.ok && stored.session) {
+      useSessionStore.getState().syncSession(stored.session);
       return true;
-    } catch {
-      useSessionStore.getState().setSession(null);
-      return false;
-    } finally {
-      refreshing = null;
     }
-  })();
+    return false;
+  }
+
+  const stored = readStoredSession();
+  if (stored.ok) {
+    if (!stored.session) {
+      // Another tab signed out while this tab still had the old session in memory.
+      useSessionStore.getState().syncSession(null);
+      return false;
+    }
+    if (stored.session.refreshToken !== current.refreshToken) {
+      // Another tab already rotated the tokens (or signed in); adopt its session instead of reusing ours.
+      useSessionStore.getState().syncSession(stored.session);
+      return true;
+    }
+  }
+  const refreshToken = current.refreshToken;
+
+  try {
+    const next = await authApi.refresh(refreshToken);
+    const latest = readStoredSession();
+    if (latest.ok) {
+      if (!latest.session) {
+        // Signed out in another tab while the refresh was in flight; don't restore it.
+        useSessionStore.getState().syncSession(null);
+        return false;
+      }
+      if (latest.session.refreshToken !== refreshToken) {
+        // Another tab changed the session while this refresh was in flight; keep the newer one.
+        useSessionStore.getState().syncSession(latest.session);
+        return true;
+      }
+    }
+    useSessionStore.getState().setSession(toSession(next));
+    return true;
+  } catch (err) {
+    const latest = readStoredSession();
+    if (latest.ok) {
+      if (!latest.session) {
+        useSessionStore.getState().syncSession(null);
+        return false;
+      }
+      if (latest.session.refreshToken !== refreshToken) {
+        useSessionStore.getState().syncSession(latest.session);
+        return true;
+      }
+    }
+    // Only an explicit rejection means the session is dead; keep it on network or server errors.
+    if (err instanceof HTTPError && err.response.status === 401) {
+      useSessionStore.getState().setSession(null);
+    }
+    return false;
+  }
+}
+
+async function runRefresh(): Promise<boolean> {
+  const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+  if (locks?.request) {
+    try {
+      return await locks.request(REFRESH_LOCK, refreshUnderLock);
+    } catch {
+      // Web Locks can be unavailable (e.g. an insecure context); fall back to a per-tab refresh.
+    }
+  }
+  return refreshUnderLock();
+}
+
+/** Trades the refresh token for a new pair. One call at a time per tab, and one tab at a time across tabs. */
+export function refreshSession(): Promise<boolean> {
+  refreshing ??= runRefresh().finally(() => {
+    refreshing = null;
+  });
   return refreshing;
 }
 
